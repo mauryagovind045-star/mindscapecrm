@@ -11,6 +11,7 @@ A real-estate lead CRM for Mindscape Properties (Goa) — a single HTML file, no
 - Rental vs Sale with Indian budget formatting (₹/month, ₹ Lac, ₹ Cr), BHK config, property type, location and Goa zone
 - Dashboard: due/to-contact/scheduled/won tiles, pipeline-by-status and leads-by-zone charts
 - Google Calendar button on every follow-up date
+- **📷 Scan** on Properties and Paper Leads: photograph a newspaper classifieds page or screenshot a portal listing (MagicBricks, 99acres, Housing) and Claude fills in the ads / property and owner details for you to check and save. Needs a Claude API key, entered under Sync; it stays in the browser.
 
 **Data**
 

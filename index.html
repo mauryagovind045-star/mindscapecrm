@@ -324,6 +324,16 @@
 
   /* Properties view */
   .props-head { margin-top: 14px; display: flex; gap: 7px; flex-wrap: wrap; align-items: center; }
+  label.btn { cursor: pointer; }
+  .btn[aria-busy="true"] { opacity: 0.6; pointer-events: none; }
+  .scan-list { display: flex; flex-direction: column; gap: 8px; max-height: 50vh; overflow-y: auto; margin-bottom: 12px; }
+  .scan-row { border: 1px solid var(--line); border-radius: 9px; padding: 8px 10px; display: grid; grid-template-columns: auto 1fr; gap: 6px 10px; align-items: start; background: var(--bg); }
+  .scan-row.dup { opacity: 0.6; }
+  .scan-row input[type="checkbox"] { margin-top: 4px; width: 18px; height: 18px; }
+  .scan-row .scan-fields { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+  .scan-row .scan-fields input, .scan-row .scan-fields select, .scan-row textarea { width: 100%; background: var(--surface); border: 1px solid var(--line-strong); border-radius: 7px; padding: 6px 8px; font-size: 13px; font-family: inherit; }
+  .scan-row textarea { grid-column: 1 / -1; resize: vertical; }
+  .scan-row .scan-dup { grid-column: 1 / -1; font-size: 12px; color: var(--overdue); }
   .props-head input[type="search"] {
     flex: 1; min-width: 150px; background: var(--surface);
     border: 1px solid var(--line-strong); border-radius: 9px; padding: 8px 10px; font-size: 13.5px;
@@ -635,6 +645,11 @@
     <p class="modal-sub">Your leads are saved to a private GitHub repository, so every device set up with the same token stays in sync.</p>
     <div class="field"><label for="s-repo">Data repository</label><input id="s-repo" placeholder="owner/repo" autocomplete="off"></div>
     <div class="field"><label for="s-token">GitHub token</label><input id="s-token" type="password" placeholder="github_pat_…" autocomplete="off"></div>
+    <div class="field"><label for="s-ai">Claude API key (for 📷 Scan)</label><input id="s-ai" type="password" placeholder="sk-ant-…" autocomplete="off"></div>
+    <details class="sync-help">
+      <summary>What is the Claude key for?</summary>
+      <p style="margin:8px 0 2px">Optional. With it, 📷 Scan reads a newspaper classifieds photo or a portal screenshot (MagicBricks, 99acres, Housing) and fills in the details for you to check and save. Create a key at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com → API keys</a> and set a monthly spend limit there. The key stays in this browser only.</p>
+    </details>
     <details class="sync-help">
       <summary>How to get a token</summary>
       <ol>
@@ -729,6 +744,22 @@
       <button class="btn btn-danger" id="news-delete" hidden>Delete</button>
       <button class="btn" id="news-cancel">Cancel</button>
       <button class="btn btn-primary" id="news-save">Save lead</button>
+    </div>
+  </div>
+</div>
+
+<div class="modal-backdrop" id="scan-backdrop" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Scanned ads">
+    <h2>Scanned ads</h2>
+    <p class="modal-sub" id="scan-sub">Check the numbers against the paper, untick anything you don't want, then save.</p>
+    <div class="field-row">
+      <div class="field"><label for="sc-date">Paper date</label><input id="sc-date" type="date"></div>
+      <div class="field"><label for="sc-paper">Newspaper</label><input id="sc-paper" list="paper-options" placeholder="Herald"></div>
+    </div>
+    <div class="scan-list" id="scan-list"></div>
+    <div class="modal-actions">
+      <button class="btn" id="scan-cancel">Cancel</button>
+      <button class="btn btn-primary" id="scan-save">Save selected</button>
     </div>
   </div>
 </div>
@@ -1328,6 +1359,7 @@
           ${["Fully Furnished", "Semi Furnished", "Unfurnished"]
             .map((f) => `<option${state.pfurn === f ? " selected" : ""}>${f}</option>`).join("")}
         </select>
+        <label class="btn" id="scan-prop-btn" title="Scan a MagicBricks / 99acres / Housing screenshot into a property">📷 Scan listing<input type="file" accept="image/*" hidden id="scan-prop"></label>
         <button class="btn btn-primary" id="add-prop">+ Add property</button>
       </div>
       <div class="dashsec monthsec" style="margin-top:12px">
@@ -1341,6 +1373,7 @@
       </div>`;
     $("dash").appendChild(d);
     $("add-prop").addEventListener("click", () => openPropModal(null));
+    $("scan-prop").addEventListener("change", (e) => { if (e.target.files[0]) scanPropertyImage(e.target.files[0]); e.target.value = ""; });
     $("pq").addEventListener("input", (e) => { state.pq = e.target.value; renderPropList(); });
     $("pcat").addEventListener("change", (e) => { state.pcat = e.target.value; renderPropList(); });
     $("pbhk").addEventListener("change", (e) => { state.pbhk = e.target.value; renderPropList(); });
@@ -1553,16 +1586,16 @@
     });
   }
 
-  function compressImage(file) {
+  function compressImage(file, maxPx = 1600, quality = 0.82) {
     return new Promise((resolve, reject) => {
       const img = new Image();
       img.onload = () => {
-        const scale = Math.min(1, 1600 / Math.max(img.width, img.height));
+        const scale = Math.min(1, maxPx / Math.max(img.width, img.height));
         const cv = document.createElement("canvas");
         cv.width = Math.round(img.width * scale); cv.height = Math.round(img.height * scale);
         cv.getContext("2d").drawImage(img, 0, 0, cv.width, cv.height);
         URL.revokeObjectURL(img.src);
-        cv.toBlob((b) => (b ? resolve(b) : reject(new Error("compress failed"))), "image/jpeg", 0.82);
+        cv.toBlob((b) => (b ? resolve(b) : reject(new Error("compress failed"))), "image/jpeg", quality);
       };
       img.onerror = () => { URL.revokeObjectURL(img.src); reject(new Error("bad image")); };
       img.src = URL.createObjectURL(file);
@@ -1903,6 +1936,222 @@
     toast(added ? `Added ${added} owner${added === 1 ? "" : "s"} from properties` : "All property owners are already here");
   }
 
+  /* ---------- AI scan: read a screenshot / newspaper photo with Claude ---------- */
+
+  const AI_KEY = "mindscape-ai-v1";
+  const AI_MODEL = "claude-opus-5";
+  let aiCfg = loadJSON(AI_KEY, null);
+  let scanning = false;
+
+  function setAiKey(key) {
+    aiCfg = key ? { key } : null;
+    if (aiCfg) localStorage.setItem(AI_KEY, JSON.stringify(aiCfg)); else localStorage.removeItem(AI_KEY);
+  }
+
+  function aiHeaders(withFallback) {
+    const h = {
+      "content-type": "application/json",
+      "x-api-key": aiCfg.key,
+      "anthropic-version": "2023-06-01",
+      "anthropic-dangerous-direct-browser-access": "true",
+    };
+    if (withFallback) h["anthropic-beta"] = "server-side-fallback-2026-07-01";
+    return h;
+  }
+
+  // One image in, one JSON object out, validated server-side against `schema`.
+  async function aiExtract(file, prompt, schema) {
+    if (!aiCfg?.key) {
+      openSyncModal(); $("s-ai").focus();
+      toast("Add your Claude API key to use Scan");
+      return null;
+    }
+    const blob = await compressImage(file, 2000, 0.9);
+    const data = await blobToB64(blob);
+    const body = {
+      model: AI_MODEL, max_tokens: 8000,
+      output_config: { effort: "medium", format: { type: "json_schema", schema } },
+      messages: [{ role: "user", content: [
+        { type: "image", source: { type: "base64", media_type: "image/jpeg", data } },
+        { type: "text", text: prompt },
+      ] }],
+    };
+    // Refusal fallback: if the safety classifier declines, the API re-runs on another model in the same call.
+    let res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: aiHeaders(true), body: JSON.stringify({ ...body, fallbacks: "default" }) });
+    if (res.status === 400) {
+      const err = await res.clone().json().catch(() => ({}));
+      if (/fallback/i.test(err.error?.message || "")) res = await fetch("https://api.anthropic.com/v1/messages", { method: "POST", headers: aiHeaders(false), body: JSON.stringify(body) });
+    }
+    if (!res.ok) {
+      const err = await res.json().catch(() => ({}));
+      const m = err.error?.message || "";
+      if (res.status === 401) throw new Error("Claude API key was rejected — check it under Sync");
+      if (res.status === 429) throw new Error("Claude rate limit hit — wait a minute and retry");
+      throw new Error(m ? "Claude: " + m.slice(0, 140) : "Claude API error " + res.status);
+    }
+    const msg = await res.json();
+    if (msg.stop_reason === "refusal") throw new Error("Claude declined to read this image");
+    if (msg.stop_reason === "max_tokens") throw new Error("Too much text for one scan — crop the photo and try again");
+    const text = msg.content.filter((b) => b.type === "text").map((b) => b.text).join("");
+    return JSON.parse(text);
+  }
+
+  async function runScan(btnId, file, fn) {
+    if (scanning) { toast("Still reading the previous image…"); return; }
+    scanning = true;
+    const btn = $(btnId); if (btn) btn.setAttribute("aria-busy", "true");
+    toast("Reading image with Claude…");
+    try { await fn(file); }
+    catch (e) { toast(e.message || "Scan failed"); }
+    finally { scanning = false; if (btn) btn.removeAttribute("aria-busy"); }
+  }
+
+  const FACINGS_ENUM = ["", "North", "South", "East", "West", "North-East", "North-West", "South-East", "South-West"];
+  const PROP_SCAN_SCHEMA = {
+    type: "object", additionalProperties: false,
+    required: ["name", "unit", "block", "floor", "facing", "listingFor", "ptype", "config", "location", "zone", "price", "size", "furnishing", "ownerName", "ownerPhone", "postedOn", "portal", "portalId", "link", "notes"],
+    properties: {
+      name: { type: "string", description: "Project / building / society name, e.g. 'Dukle Heaven IV'. Empty string if not shown." },
+      unit: { type: "string", description: "Flat / villa number if shown, else ''" },
+      block: { type: "string", description: "Block / tower / wing if shown, else ''" },
+      floor: { type: "string", description: "Floor if shown, e.g. '3rd of 4', else ''" },
+      facing: { type: "string", enum: FACINGS_ENUM },
+      listingFor: { type: "string", enum: ["R", "S"], description: "R = for rent, S = for sale" },
+      ptype: { type: "string", enum: ["", ...PTYPES] },
+      config: { type: "string", description: "e.g. '3 BHK', 'Studio', or '' " },
+      location: { type: "string", description: "Locality / area, e.g. 'Panjim', 'Porvorim'. No state or country." },
+      zone: { type: "string", enum: ["", "Panjim & Tiswadi", "Porvorim & Mapusa Belt", "North Coastal Belt", "Ponda & Interior", "South Goa", "Other / Unspecified"], description: "Goa zone the locality falls in, '' if unsure" },
+      price: { type: "number", description: "Asking price, or monthly rent, in rupees as a plain number: 2.40 Cr -> 24000000, 82 Lac -> 8200000, 25k/month -> 25000. 0 if not shown." },
+      size: { type: "string", description: "Built-up area in sq ft as digits only, e.g. '1937', or ''" },
+      furnishing: { type: "string", enum: ["", "Fully Furnished", "Semi Furnished", "Unfurnished"] },
+      ownerName: { type: "string", description: "Owner / poster name as shown, else ''" },
+      ownerPhone: { type: "string", description: "Phone number digits only (10-digit Indian mobile). '' if masked (XXXX) or not shown." },
+      postedOn: { type: "string", description: "Listing posted date as YYYY-MM-DD, else ''" },
+      portal: { type: "string", description: "Website the screenshot is from: MagicBricks, 99acres, Housing, NoBroker, OLX, Facebook, other, or ''" },
+      portalId: { type: "string", description: "Property / listing ID shown on the page, else ''" },
+      link: { type: "string", description: "Full listing URL if readable in the address bar, else ''" },
+      notes: { type: "string", description: "Other useful facts in one or two short lines: parking, view, age, amenities, bathrooms, balconies, owner vs agent listing, negotiable. '' if none." },
+    },
+  };
+  const PROP_SCAN_PROMPT = "This is a screenshot of a real-estate listing (Goa, India) from a property portal or a social post. Extract the listing and the owner contact into the schema. Read phone numbers digit by digit exactly as shown; if the number is masked with X's, leave ownerPhone empty. Leave fields empty when the information is not visible rather than guessing.";
+
+  async function scanPropertyImage(file) {
+    await runScan("scan-prop-btn", file, async (f) => {
+      const r = await aiExtract(f, PROP_SCAN_PROMPT, PROP_SCAN_SCHEMA);
+      if (!r) return;
+      openPropModal(null);
+      $("prop-title").textContent = "Scanned listing — check & save";
+      $("pr-name").value = r.name || (r.portal ? r.portal + " listing" : "");
+      $("pr-unit").value = r.unit || ""; $("pr-block").value = r.block || ""; $("pr-floor").value = r.floor || "";
+      $("pr-facing").value = FACINGS_ENUM.includes(r.facing) ? r.facing : "";
+      $("pr-for").value = r.listingFor === "S" ? "S" : "R";
+      $("pr-ptype").value = r.ptype || ""; $("pr-config").value = r.config || "";
+      $("pr-location").value = r.location || ""; $("pr-zone").value = r.zone || "";
+      $("pr-price").value = r.price > 0 ? r.price : "";
+      $("pr-size").value = String(r.size || "").replace(/\D/g, "");
+      $("pr-furnish").value = r.furnishing || "";
+      $("pr-owner").value = r.ownerName || ""; $("pr-ophone").value = normPhone(r.ownerPhone) || r.ownerPhone || "";
+      $("pr-posted").value = /^\d{4}-\d{2}-\d{2}$/.test(r.postedOn || "") ? r.postedOn : "";
+      $("pr-link").value = /^https?:\/\//.test(r.link || "") ? r.link : "";
+      const src = r.portal ? `${r.portal} listing${r.portalId ? ", ID " + r.portalId : ""}` : "";
+      $("pr-notes").value = [src, r.notes].filter(Boolean).join(". ");
+      const np = normPhone(r.ownerPhone);
+      if (np) {
+        const dupP = props.find((p) => normPhone(p.ownerPhone) === np);
+        const dupO = owners.find((o) => normPhone(o.phone) === np || normPhone(o.altPhone) === np);
+        if (dupP) toast("Same owner number already on: " + dupP.name);
+        else if (dupO) toast("Owner already in Owners: " + (dupO.name || dupO.phone));
+      }
+    });
+  }
+
+  const NEWS_SCAN_SCHEMA = {
+    type: "object", additionalProperties: false, required: ["paper", "paperDate", "ads"],
+    properties: {
+      paper: { type: "string", description: "Newspaper name if visible (Herald, Navhind Times, Times of India (Goa), Gomantak Times, Lokmat, Tarun Bharat), else ''" },
+      paperDate: { type: "string", description: "Date printed on the page as YYYY-MM-DD, else ''" },
+      ads: {
+        type: "array",
+        items: {
+          type: "object", additionalProperties: false, required: ["type", "phone", "name", "config", "location", "text"],
+          properties: {
+            type: { type: "string", enum: ["R", "S", "W"], description: "R = offered for rent/lease, S = offered for sale, W = wanted/required (someone looking to buy or rent)" },
+            phone: { type: "string", description: "Primary phone digits only; if two numbers, the first. '' if none." },
+            name: { type: "string", description: "Contact name if printed, else ''" },
+            config: { type: "string", description: "e.g. '2 BHK', 'Studio', 'Shop', 'Plot', or ''" },
+            location: { type: "string", description: "Locality / area named in the ad, else ''" },
+            text: { type: "string", description: "The ad text as printed, on one line, abbreviations kept" },
+          },
+        },
+      },
+    },
+  };
+  const NEWS_SCAN_PROMPT = "This is a photo of a newspaper classifieds page from Goa, India. Extract every property ad: flats, villas, houses, plots, shops, offices, PG/rooms, offered for rent or sale, and 'wanted / required' ads from people looking for property. Skip everything that is not property (jobs, matrimonial, vehicles, services, notices). Read phone numbers digit by digit exactly as printed. Keep each ad's text as printed.";
+
+  let scanAds = [];
+  async function scanNewsImage(file) {
+    await runScan("scan-news-btn", file, async (f) => {
+      const r = await aiExtract(f, NEWS_SCAN_PROMPT, NEWS_SCAN_SCHEMA);
+      if (!r) return;
+      if (!r.ads?.length) { toast("No property ads found in that photo"); return; }
+      scanAds = r.ads;
+      $("sc-date").value = /^\d{4}-\d{2}-\d{2}$/.test(r.paperDate || "") ? r.paperDate : todayStr();
+      $("sc-paper").value = r.paper || "";
+      const known = new Map();
+      for (const n of newsLeads) { const k = normPhone(n.phone); if (k) known.set(k, "paper lead" + (n.paperDate ? " from " + fmtD(n.paperDate) : "")); }
+      for (const o of owners) { const k = normPhone(o.phone); if (k && !known.has(k)) known.set(k, "Owners: " + (o.name || o.phone)); }
+      for (const l of leads) { const k = normPhone(l.phone); if (k && !known.has(k)) known.set(k, "Leads: " + (l.name || l.phone)); }
+      for (const p of props) { const k = normPhone(p.ownerPhone); if (k && !known.has(k)) known.set(k, "Properties: " + p.name); }
+      const list = $("scan-list"); list.innerHTML = "";
+      scanAds.forEach((a, i) => {
+        const dup = known.get(normPhone(a.phone));
+        const row = document.createElement("div");
+        row.className = "scan-row" + (dup ? " dup" : "");
+        row.innerHTML = `
+          <input type="checkbox" data-i="${i}"${dup ? "" : " checked"} aria-label="Save this ad">
+          <div class="scan-fields">
+            <input data-f="phone" value="${esc(a.phone || "")}" placeholder="Phone" inputmode="numeric" aria-label="Phone">
+            <select data-f="type" aria-label="Ad type">${["R", "S", "W"].map((t) => `<option value="${t}"${a.type === t ? " selected" : ""}>${NTYPE_LABEL[t]}</option>`).join("")}</select>
+            <input data-f="config" value="${esc(a.config || "")}" placeholder="Config" aria-label="Config">
+            <input data-f="location" value="${esc(a.location || "")}" placeholder="Location" aria-label="Location">
+            <textarea data-f="text" rows="2" aria-label="Ad text">${esc(a.text || "")}</textarea>
+            ${dup ? `<div class="scan-dup">Already saved — ${esc(dup)}</div>` : ""}
+          </div>`;
+        list.appendChild(row);
+      });
+      $("scan-sub").textContent = `${scanAds.length} ad${scanAds.length > 1 ? "s" : ""} found. Check the numbers against the paper, untick anything you don't want, then save.`;
+      $("scan-backdrop").hidden = false;
+    });
+  }
+
+  function closeScanModal() { $("scan-backdrop").hidden = true; scanAds = []; }
+
+  function saveScanModal() {
+    const paperDate = $("sc-date").value || todayStr();
+    const paper = $("sc-paper").value.trim();
+    let added = 0;
+    for (const row of $("scan-list").querySelectorAll(".scan-row")) {
+      const cb = row.querySelector("input[type=checkbox]");
+      if (!cb.checked) continue;
+      const g = (f) => row.querySelector(`[data-f="${f}"]`).value.trim();
+      const a = scanAds[Number(cb.dataset.i)] || {};
+      const phone = g("phone"), text = g("text");
+      if (!phone && !text) continue;
+      newsLeads.unshift({
+        id: uid(), createdAt: Date.now(), updatedAt: Date.now(), status: "New",
+        paperDate, paper, type: g("type"), phone, name: a.name || "",
+        config: g("config"), location: g("location"), text, notes: "",
+      });
+      added++;
+    }
+    save(); render(); closeScanModal();
+    toast(added ? `${added} paper lead${added > 1 ? "s" : ""} added` : "Nothing selected");
+  }
+
+  $("scan-cancel").addEventListener("click", closeScanModal);
+  $("scan-save").addEventListener("click", saveScanModal);
+  $("scan-backdrop").addEventListener("click", (e) => { if (e.target === $("scan-backdrop")) closeScanModal(); });
+
   /* ---------- Newspaper leads ---------- */
 
   const NTYPE_LABEL = { R: "For Rent", S: "For Sale", W: "Wanted" };
@@ -1928,10 +2177,12 @@
           <option value="">All statuses</option>
           ${NSTATUSES.map((s) => `<option${state.nstat === s ? " selected" : ""}>${s}</option>`).join("")}
         </select>
+        <label class="btn" id="scan-news-btn" title="Photograph a classifieds page and pull out every property ad">📷 Scan page<input type="file" accept="image/*" hidden id="scan-news"></label>
         <button class="btn btn-primary" id="add-news">+ Add paper lead</button>
       </div>`;
     $("dash").appendChild(d);
     $("add-news").addEventListener("click", () => openNewsModal(null));
+    $("scan-news").addEventListener("change", (e) => { if (e.target.files[0]) scanNewsImage(e.target.files[0]); e.target.value = ""; });
     $("nq").addEventListener("input", (e) => { state.nq = e.target.value; renderNewsList(); });
     $("nstat").addEventListener("change", (e) => { state.nstat = e.target.value; renderNewsList(); });
     renderNewsList();
@@ -2643,6 +2894,7 @@
   function openSyncModal() {
     $("s-repo").value = syncCfg?.repo || "mauryagovind045-star/mindscape-data";
     $("s-token").value = syncCfg?.token || "";
+    $("s-ai").value = aiCfg?.key || "";
     $("sync-disconnect").hidden = !syncCfg;
     $("sync-backdrop").hidden = false;
     $("s-token").focus();
@@ -2746,8 +2998,16 @@
   $("sync-cancel").addEventListener("click", closeSyncModal);
   $("sync-backdrop").addEventListener("click", (e) => { if (e.target === $("sync-backdrop")) closeSyncModal(); });
   $("sync-save").addEventListener("click", async () => {
+    const aiKey = $("s-ai").value.trim();
+    const aiChanged = aiKey !== (aiCfg?.key || "");
+    if (aiChanged) setAiKey(aiKey);
     const repo = $("s-repo").value.trim().replace(/^https:\/\/github\.com\//, "").replace(/\/$/, "");
     const token = $("s-token").value.trim();
+    if (!token && !syncCfg) {
+      // Only the scan key was filled in — save that and leave sync off.
+      closeSyncModal(); toast(aiChanged ? (aiKey ? "Scan key saved" : "Scan key removed") : "Sync is still off");
+      return;
+    }
     if (!repo || !repo.includes("/")) { $("s-repo").focus(); return; }
     if (!token) { $("s-token").focus(); return; }
     syncCfg = { repo, token };
@@ -2768,6 +3028,7 @@
     if (e.key === "Escape") {
       if (!$("photo-view").hidden) closePhotoView();
       else if (!$("sync-backdrop").hidden) closeSyncModal();
+      else if (!$("scan-backdrop").hidden) closeScanModal();
       else if (!$("news-backdrop").hidden) closeNewsModal();
       else if (!$("owner-backdrop").hidden) closeOwnerModal();
       else if (!$("prop-backdrop").hidden) closePropModal();
