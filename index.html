@@ -512,6 +512,30 @@
   .sync-status.error { color: var(--overdue); }
   .modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
 
+  /* ---------- Local inventory folder ---------- */
+  .fv-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 2px; }
+  .fv-path {
+    font-size: 12.5px; color: var(--muted); word-break: break-all;
+    background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 7px 10px; margin: 10px 0 12px;
+  }
+  .fv-pick { display: flex; gap: 8px; align-items: center; margin-bottom: 12px; }
+  .fv-pick select { flex: 1; min-width: 0; }
+  .fv-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(96px, 1fr)); gap: 7px; margin-bottom: 12px; }
+  .fv-grid img {
+    width: 100%; aspect-ratio: 1; object-fit: cover; border-radius: 8px;
+    border: 1px solid var(--line); cursor: pointer; background: var(--bg);
+  }
+  .fv-files { display: flex; flex-direction: column; gap: 5px; margin-bottom: 12px; }
+  .fv-file {
+    display: flex; align-items: center; gap: 8px; font-size: 13px; text-align: left;
+    border: 1px solid var(--line); border-radius: 8px; padding: 8px 10px; background: var(--surface);
+    width: 100%; cursor: pointer;
+  }
+  .fv-file:hover { background: var(--iris-soft); }
+  .fv-file .fv-sub { color: var(--muted); font-size: 11.5px; margin-left: auto; flex-shrink: 0; }
+  .fv-sec { font-size: 11.5px; font-weight: 700; letter-spacing: 0.04em; text-transform: uppercase; color: var(--muted); margin: 2px 0 7px; }
+  .fv-empty { color: var(--muted); font-size: 13px; padding: 10px 0 14px; }
+
   /* ---------- Toast ---------- */
   .toast {
     position: fixed; bottom: 22px; left: 50%; transform: translate(-50%, 80px);
@@ -646,6 +670,17 @@
     <div class="field"><label for="s-repo">Data repository</label><input id="s-repo" placeholder="owner/repo" autocomplete="off"></div>
     <div class="field"><label for="s-token">GitHub token</label><input id="s-token" type="password" placeholder="github_pat_…" autocomplete="off"></div>
     <div class="field"><label for="s-ai">Claude API key (for 📷 Scan)</label><input id="s-ai" type="password" placeholder="sk-ant-…" autocomplete="off"></div>
+    <div class="field"><label>Inventory folder on this Mac</label>
+      <div class="fv-pick" style="margin:0">
+        <span class="sync-status" id="s-fs" style="flex:1;margin:0"></span>
+        <button class="btn" type="button" id="s-fs-pick">Choose folder…</button>
+        <button class="btn btn-danger" type="button" id="s-fs-clear" hidden>Forget</button>
+      </div>
+    </div>
+    <details class="sync-help">
+      <summary>What is the inventory folder for?</summary>
+      <p style="margin:8px 0 2px">Point this at your <strong>mindscape things</strong> folder once, and the 📁 Folder button on every property card shows that property’s photos and brochure straight off this Mac — sale listings from SALE INVENTORIES, rentals from RENTAL INVENTORIES. Chrome remembers the folder; nothing is uploaded, and it never leaves this computer. Works in Chrome on a Mac or PC, not on a phone.</p>
+    </details>
     <details class="sync-help">
       <summary>What is the Claude key for?</summary>
       <p style="margin:8px 0 2px">Optional. With it, 📷 Scan reads a newspaper classifieds photo or a portal screenshot (MagicBricks, 99acres, Housing) and fills in the details for you to check and save. Create a key at <a href="https://console.anthropic.com/settings/keys" target="_blank" rel="noopener">console.anthropic.com → API keys</a> and set a monthly spend limit there. The key stays in this browser only.</p>
@@ -796,6 +831,23 @@
   <button class="pv-close" id="pv-close" aria-label="Close photo">✕</button>
   <img id="pv-img" alt="Property photo">
   <button class="pv-del" id="pv-del">🗑 Delete this photo</button>
+</div>
+
+<div class="modal-backdrop" id="folder-backdrop" hidden>
+  <div class="modal" role="dialog" aria-modal="true" aria-label="Property folder">
+    <div class="fv-head"><h2 id="fv-title">Folder</h2></div>
+    <p class="modal-sub" id="fv-sub"></p>
+    <div class="fv-pick" id="fv-pick" hidden>
+      <select id="fv-folder" aria-label="Folder for this property"></select>
+    </div>
+    <div class="fv-path" id="fv-path" hidden></div>
+    <div id="fv-body"></div>
+    <div class="modal-actions">
+      <button class="btn" id="fv-copy">📋 Copy path</button>
+      <button class="btn" id="fv-import" hidden>⬇ Import photos into CRM</button>
+      <button class="btn btn-primary" id="fv-close">Close</button>
+    </div>
+  </div>
 </div>
 
 <div class="toast" id="toast" role="status"></div>
@@ -1437,6 +1489,7 @@
         <a class="obtn" href="tel:${esc(p.ownerPhone || "")}">${svgCall} Call</a>` : ""}
         <button class="obtn" data-copywr title="Copy a client-ready write-up (no owner details)">📋 Write-up</button>
         <label class="obtn" title="Add property photos">📷 Add<input type="file" accept="image/*" multiple hidden data-addphoto></label>
+        <button class="obtn" data-folder title="Open this property’s folder on this Mac">📁 Folder</button>
         <button class="obtn" data-visit title="Log a site visit done today">👣 +1 Visit</button>
         ${p.photos?.length ? `<button class="obtn" data-sharephotos title="Share photos + write-up">📤 Share ${p.photos.length}</button>` : ""}
         <select data-ps aria-label="Property status" style="margin-left:auto">${PSTATUSES.map((s) => `<option${p.status === s ? " selected" : ""}>${s}</option>`).join("")}</select>
@@ -1451,6 +1504,7 @@
       e.target.value = "";
     });
     c.querySelector("[data-sharephotos]")?.addEventListener("click", () => sharePhotos(p));
+    c.querySelector("[data-folder]").addEventListener("click", () => openFolderView(p, c));
     c.querySelector("[data-visit]").addEventListener("click", () => {
       p.visits = p.visits || [];
       p.visits.push(todayStr());
@@ -1676,7 +1730,7 @@
       } catch { toast("Couldn't read one of the images"); }
     }
     p.updatedAt = Date.now(); save();
-    card.replaceWith(propCardEl(p));
+    if (card) card.replaceWith(propCardEl(p)); else render();
   }
 
   async function sharePhotos(p) {
@@ -1697,6 +1751,7 @@
   let pvCtx = null;
   function openPhotoView(p, entry) {
     pvCtx = { p, entry };
+    $("pv-del").hidden = false;
     $("pv-img").removeAttribute("src");
     getPhotoBlob(entry).then((b) => { if (b && pvCtx?.entry === entry) $("pv-img").src = URL.createObjectURL(b); });
     $("photo-view").hidden = false;
@@ -2896,10 +2951,291 @@
     $("s-token").value = syncCfg?.token || "";
     $("s-ai").value = aiCfg?.key || "";
     $("sync-disconnect").hidden = !syncCfg;
+    fsStatus();
     $("sync-backdrop").hidden = false;
     $("s-token").focus();
   }
   function closeSyncModal() { $("sync-backdrop").hidden = true; }
+
+  /* ---------- Property folder on this computer ---------- */
+  // Reads the user's "mindscape things" inventory folders straight off the disk through
+  // the File System Access API. The handle lives in IndexedDB, Chrome keeps the permission,
+  // and nothing here is ever uploaded — a sale property looks in SALE INVENTORIES, a
+  // rental in RENTAL INVENTORIES, matched to a folder by name.
+
+  const FS_OK = typeof window.showDirectoryPicker === "function";
+  const INV_DIR = { S: "sale inventories", R: "rental inventories" };
+  const FS_IMG = /\.(jpe?g|png|webp|gif|avif|bmp)$/i;
+  const FS_SKIP = /^(\.|icon\r|__MACOSX)/i;
+  const FS_SHOW_MAX = 80;
+
+  let fsRoot = null;
+  let invCache = { S: null, R: null };
+
+  let fsDBP = null;
+  function fsDB() {
+    if (!fsDBP) fsDBP = new Promise((res, rej) => {
+      const r = indexedDB.open("mindscape-fs", 1);
+      r.onupgradeneeded = () => r.result.createObjectStore("handles");
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+    return fsDBP;
+  }
+  async function fsSaveRoot(h) {
+    const db = await fsDB();
+    return new Promise((res) => {
+      const tx = db.transaction("handles", "readwrite");
+      tx.objectStore("handles").put(h, "root");
+      tx.oncomplete = res; tx.onerror = res;
+    });
+  }
+  async function fsLoadRoot() {
+    const db = await fsDB();
+    return new Promise((res) => {
+      const rq = db.transaction("handles").objectStore("handles").get("root");
+      rq.onsuccess = () => res(rq.result || null); rq.onerror = () => res(null);
+    });
+  }
+
+  async function fsPerm(h, ask) {
+    if (!h) return false;
+    try {
+      if ((await h.queryPermission({ mode: "read" })) === "granted") return true;
+      if (!ask) return false;
+      return (await h.requestPermission({ mode: "read" })) === "granted";
+    } catch { return false; }
+  }
+  // ask=true may put up Chrome's "let this site see files?" prompt, so only pass it
+  // from something the user just clicked.
+  async function fsGetRoot(ask) {
+    if (!FS_OK) return null;
+    if (!fsRoot) fsRoot = await fsLoadRoot();
+    if (!fsRoot) return null;
+    return (await fsPerm(fsRoot, ask)) ? fsRoot : null;
+  }
+
+  async function fsPickRoot() {
+    if (!FS_OK) { toast("Folder browsing needs Chrome or Edge on a computer"); return; }
+    let h;
+    try {
+      h = await window.showDirectoryPicker({ id: "mindscape-inv", mode: "read", startIn: "documents" });
+    } catch { return; } // picker cancelled
+    fsRoot = h; invCache = { S: null, R: null };
+    await fsSaveRoot(h);
+    fsStatus();
+    toast("Linked to " + h.name.trim());
+  }
+
+  async function fsStatus() {
+    const el = $("s-fs"), clear = $("s-fs-clear");
+    if (!el) return;
+    if (!FS_OK) { el.textContent = "Not available in this browser — use Chrome or Edge on a computer."; clear.hidden = true; return; }
+    if (!fsRoot) fsRoot = await fsLoadRoot();
+    if (!fsRoot) { el.textContent = "No folder linked yet."; clear.hidden = true; return; }
+    const ok = await fsPerm(fsRoot, false);
+    el.textContent = fsRoot.name.trim() + (ok ? " — linked" : " — linked, Chrome will ask once per visit");
+    clear.hidden = false;
+  }
+
+  async function fsInvDir(listingFor) {
+    const root = await fsGetRoot(true);
+    if (!root) return null;
+    const want = INV_DIR[listingFor === "R" ? "R" : "S"];
+    for await (const [name, h] of root.entries())
+      if (h.kind === "directory" && name.trim().toLowerCase() === want) return h;
+    return null;
+  }
+  async function fsInvNames(listingFor) {
+    const k = listingFor === "R" ? "R" : "S";
+    if (invCache[k]) return invCache[k];
+    const dir = await fsInvDir(k);
+    if (!dir) return null;
+    const names = [];
+    for await (const [name, h] of dir.entries())
+      if (h.kind === "directory" && !FS_SKIP.test(name)) names.push(name);
+    names.sort((a, b) => a.localeCompare(b, "en", { sensitivity: "base" }));
+    invCache[k] = names;
+    return names;
+  }
+
+  /* --- matching a property to a folder --- */
+  // Folders are mostly "<Name> - <Config> - <Location>", but the older hand-made ones
+  // are loose, so score a few shapes and let the user correct it from the dropdown.
+  function fsKey(s) { return String(s ?? "").toLowerCase().replace(/[^a-z0-9]+/g, ""); }
+  function fsWords(s) { return String(s ?? "").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 2); }
+
+  function fsScore(p, folder) {
+    const f = fsKey(folder), n = fsKey(p.name);
+    if (!f || !n) return 0;
+    const ratio = Math.min(f.length, n.length) / Math.max(f.length, n.length);
+    let sc;
+    if (f === n) sc = 100;
+    else if (ratio < 0.34) sc = 0; // "porvorim" is not a match for a long project name
+    else if (f.startsWith(n) || n.startsWith(f)) sc = 55 + 35 * ratio;
+    else if (f.includes(n) || n.includes(f)) sc = 50 + 30 * ratio;
+    else {
+      const nw = fsWords(p.name), fw = new Set(fsWords(folder));
+      const hit = nw.filter((w) => fw.has(w)).length;
+      if (!nw.length || !hit) return 0;
+      sc = (hit / nw.length) * 64;
+    }
+    if (!sc) return 0;
+    const fl = String(folder).toLowerCase();
+    if (p.config && fl.includes(String(p.config).toLowerCase())) sc += 6;
+    if (fsWords(p.location).some((w) => fl.includes(w))) sc += 5;
+    if (p.unit && fl.includes(String(p.unit).toLowerCase())) sc += 4;
+    return sc;
+  }
+  function fsBestMatch(p, names) {
+    let best = "", bestSc = 0;
+    for (const nm of names) { const sc = fsScore(p, nm); if (sc > bestSc) { bestSc = sc; best = nm; } }
+    return bestSc >= 66 ? best : "";
+  }
+
+  async function fsListDir(dir, prefix, depth, out) {
+    for await (const [name, h] of dir.entries()) {
+      if (FS_SKIP.test(name)) continue;
+      if (h.kind === "directory") { if (depth < 2) await fsListDir(h, prefix + name + "/", depth + 1, out); continue; }
+      const rel = prefix + name;
+      (FS_IMG.test(name) ? out.imgs : out.files).push({ rel, name, h });
+    }
+    return out;
+  }
+
+  /* --- the folder view --- */
+  let fvCtx = null;
+
+  async function openFolderView(p, card) {
+    if (!FS_OK) { toast("Folder browsing needs Chrome or Edge on a computer"); return; }
+    fvCtx = { p, card, imgs: [], urls: [], path: "" };
+    $("fv-title").textContent = p.name || "(no name)";
+    $("fv-sub").textContent = p.listingFor === "R" ? "Rental inventory on this computer" : "Sale inventory on this computer";
+    $("fv-pick").hidden = true; $("fv-path").hidden = true; $("fv-import").hidden = true;
+    $("fv-body").innerHTML = '<div class="fv-empty">Opening…</div>';
+    $("folder-backdrop").hidden = false;
+
+    const root = await fsGetRoot(true);
+    if (!root) {
+      $("fv-body").innerHTML = '<div class="fv-empty">No folder linked yet. Open <b>⚙ Sync &amp; settings</b> and choose your <b>mindscape things</b> folder — once only, then every property finds its own.</div>';
+      return;
+    }
+    const names = await fsInvNames(p.listingFor);
+    if (!names) {
+      $("fv-body").innerHTML = '<div class="fv-empty">Couldn’t find a <b>' + (p.listingFor === "R" ? "RENTAL" : "SALE") +
+        ' INVENTORIES</b> folder inside <b>' + esc(root.name.trim()) + '</b>. Pick the right folder in ⚙ Sync &amp; settings.</div>';
+      return;
+    }
+    const sel = $("fv-folder");
+    const linked = p.folder && names.includes(p.folder) ? p.folder : "";
+    const chosen = linked || fsBestMatch(p, names);
+    sel.innerHTML = '<option value="">— no folder —</option>' +
+      names.map((n) => `<option value="${esc(n)}"${n === chosen ? " selected" : ""}>${esc(n)}</option>`).join("");
+    $("fv-pick").hidden = false;
+    if (p.folder && !linked) toast("The linked folder “" + p.folder + "” is gone — pick it again");
+    showFolder(chosen, !linked && !!chosen);
+  }
+
+  async function showFolder(folder, guessed) {
+    const ctx = fvCtx; if (!ctx) return;
+    for (const u of ctx.urls) URL.revokeObjectURL(u);
+    ctx.urls = []; ctx.imgs = [];
+    $("fv-import").hidden = true;
+    if (!folder) {
+      $("fv-path").hidden = true;
+      $("fv-body").innerHTML = '<div class="fv-empty">No folder matched this property. Pick one above and it stays linked, or make one on this Mac and reopen.</div>';
+      return;
+    }
+    const inv = await fsInvDir(ctx.p.listingFor);
+    if (!inv) return;
+    let dir;
+    try { dir = await inv.getDirectoryHandle(folder); }
+    catch { $("fv-body").innerHTML = '<div class="fv-empty">Couldn’t open that folder.</div>'; return; }
+
+    ctx.path = "~/Documents/" + (fsRoot ? fsRoot.name : "mindscape things ") + "/" + inv.name + "/" + folder;
+    $("fv-path").textContent = ctx.path + (guessed ? "   (matched by name — pick above to correct it)" : "");
+    $("fv-path").hidden = false;
+    $("fv-body").innerHTML = '<div class="fv-empty">Reading…</div>';
+
+    const out = await fsListDir(dir, "", 0, { imgs: [], files: [] });
+    if (ctx !== fvCtx) return; // the user moved on while we were reading
+    out.imgs.sort((a, b) => a.rel.localeCompare(b.rel, "en", { numeric: true }));
+    out.files.sort((a, b) => a.rel.localeCompare(b.rel, "en", { numeric: true }));
+    ctx.imgs = out.imgs;
+
+    const body = $("fv-body");
+    body.innerHTML = "";
+    if (!out.imgs.length && !out.files.length) {
+      body.innerHTML = '<div class="fv-empty">This folder is empty — drop the photos and brochure into it on your Mac.</div>';
+      return;
+    }
+    if (out.imgs.length) {
+      const h = document.createElement("div");
+      h.className = "fv-sec";
+      h.textContent = out.imgs.length + " photo" + (out.imgs.length > 1 ? "s" : "") +
+        (out.imgs.length > FS_SHOW_MAX ? " — showing the first " + FS_SHOW_MAX : "");
+      body.appendChild(h);
+      const grid = document.createElement("div");
+      grid.className = "fv-grid";
+      for (const it of out.imgs.slice(0, FS_SHOW_MAX)) {
+        const im = document.createElement("img");
+        im.alt = it.rel; im.title = it.rel; im.loading = "lazy";
+        it.h.getFile().then((f) => {
+          if (ctx !== fvCtx) return;
+          const u = URL.createObjectURL(f); ctx.urls.push(u); im.src = u;
+        }).catch(() => { im.style.opacity = 0.25; });
+        im.addEventListener("click", () => { if (im.src) openLocalImage(im.src); });
+        grid.appendChild(im);
+      }
+      body.appendChild(grid);
+      $("fv-import").hidden = false;
+    }
+    if (out.files.length) {
+      const h = document.createElement("div");
+      h.className = "fv-sec"; h.textContent = "Brochure & documents";
+      body.appendChild(h);
+      const wrap = document.createElement("div");
+      wrap.className = "fv-files";
+      for (const it of out.files) {
+        const b = document.createElement("button");
+        b.className = "fv-file";
+        b.innerHTML = (/\.pdf$/i.test(it.name) ? "📄" : "📎") + " <span>" + esc(it.rel) + "</span>";
+        it.h.getFile().then((f) => {
+          const kb = f.size / 1024;
+          const s = document.createElement("span");
+          s.className = "fv-sub";
+          s.textContent = kb > 1024 ? (kb / 1024).toFixed(1) + " MB" : Math.round(kb) + " KB";
+          b.appendChild(s);
+        }).catch(() => {});
+        b.addEventListener("click", () => openLocalFile(it.h));
+        wrap.appendChild(b);
+      }
+      body.appendChild(wrap);
+    }
+  }
+
+  async function openLocalFile(h) {
+    try {
+      const f = await h.getFile();
+      const u = URL.createObjectURL(f);
+      const w = window.open(u, "_blank", "noopener");
+      if (!w) toast("Chrome blocked the new tab — allow pop-ups for this site");
+      setTimeout(() => URL.revokeObjectURL(u), 60000);
+    } catch { toast("Couldn’t open that file"); }
+  }
+  function openLocalImage(src) {
+    pvCtx = null;
+    $("pv-del").hidden = true;
+    $("pv-img").src = src;
+    $("photo-view").hidden = false;
+  }
+
+  function closeFolderView() {
+    if (fvCtx) for (const u of fvCtx.urls) URL.revokeObjectURL(u);
+    fvCtx = null;
+    $("folder-backdrop").hidden = true;
+  }
+
 
   /* ---------- Toast ---------- */
 
@@ -2994,6 +3330,42 @@
     closePhotoView(); render(); toast("Photo deleted");
   });
 
+  $("s-fs-pick").addEventListener("click", fsPickRoot);
+  $("s-fs-clear").addEventListener("click", async () => {
+    const db = await fsDB();
+    const tx = db.transaction("handles", "readwrite");
+    tx.objectStore("handles").delete("root");
+    fsRoot = null; invCache = { S: null, R: null };
+    fsStatus(); toast("Folder forgotten");
+  });
+
+  $("fv-close").addEventListener("click", closeFolderView);
+  $("folder-backdrop").addEventListener("click", (e) => { if (e.target === $("folder-backdrop")) closeFolderView(); });
+  $("fv-folder").addEventListener("change", (e) => {
+    const ctx = fvCtx; if (!ctx) return;
+    ctx.p.folder = e.target.value || "";
+    ctx.p.updatedAt = Date.now(); save();
+    toast(e.target.value ? "Linked to " + e.target.value : "Folder unlinked");
+    showFolder(e.target.value, false);
+  });
+  $("fv-copy").addEventListener("click", async () => {
+    if (!fvCtx?.path) { toast("No folder to copy"); return; }
+    try {
+      await navigator.clipboard.writeText(fvCtx.path);
+      toast("Path copied — in Finder press ⌘⇧G and paste");
+    } catch { toast("Couldn't copy — the path is shown above"); }
+  });
+  $("fv-import").addEventListener("click", async () => {
+    const ctx = fvCtx; if (!ctx?.imgs.length) return;
+    const room = PHOTO_MAX - (ctx.p.photos?.length || 0);
+    if (room <= 0) { toast(`Limit is ${PHOTO_MAX} photos per property`); return; }
+    const files = [];
+    for (const it of ctx.imgs.slice(0, room)) { try { files.push(await it.h.getFile()); } catch {} }
+    const { p: prop, card } = ctx;
+    closeFolderView();
+    if (files.length) await addPhotos(prop, files, card);
+  });
+
   $("sync-btn").addEventListener("click", openSyncModal);
   $("sync-cancel").addEventListener("click", closeSyncModal);
   $("sync-backdrop").addEventListener("click", (e) => { if (e.target === $("sync-backdrop")) closeSyncModal(); });
@@ -3027,6 +3399,7 @@
   document.addEventListener("keydown", (e) => {
     if (e.key === "Escape") {
       if (!$("photo-view").hidden) closePhotoView();
+      else if (!$("folder-backdrop").hidden) closeFolderView();
       else if (!$("sync-backdrop").hidden) closeSyncModal();
       else if (!$("scan-backdrop").hidden) closeScanModal();
       else if (!$("news-backdrop").hidden) closeNewsModal();
