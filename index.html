@@ -415,6 +415,16 @@
     color: #fff; border: 1px solid rgba(255,255,255,0.45); border-radius: 999px;
     padding: 8px 18px; font-weight: 600; font-size: 13px;
   }
+  .prop-map-row { display: flex; align-items: center; gap: 7px; margin-top: 9px; }
+  .prop-map-row .pm-label { font-size: 13px; flex-shrink: 0; }
+  .prop-map-row input {
+    flex: 1; min-width: 0; padding: 7px 9px; font-size: 13px;
+    background: var(--surface); border: 1px dashed var(--line-strong); border-radius: 8px;
+  }
+  .prop-map-row input:focus { border-style: solid; }
+  .prop-map-row input.set { border-style: solid; border-color: var(--iris); color: var(--iris); }
+  .prop-map-row .pm-open { flex-shrink: 0; }
+
   .prop-remark-row { margin-top: 9px; }
   .prop-remark-row input {
     width: 100%; padding: 7px 9px; font-size: 13px;
@@ -1560,10 +1570,7 @@
       ${p.photos?.length ? '<div class="photo-strip" data-photostrip></div>' : ""}
       ${p.postedOn || p.availableFrom ? `<div class="metad">${[p.postedOn ? "Posted " + fmtD(p.postedOn) : "", p.availableFrom ? "Available from " + fmtD(p.availableFrom) : ""].filter(Boolean).join(" · ")}</div>` : ""}
       ${p.notes ? `<div class="metad">${esc(p.notes)}</div>` : ""}
-      ${p.link || p.mapLink ? `<div class="metad">${[
-        p.link ? `<a href="${esc(p.link)}" target="_blank" rel="noopener">Photos / listing ↗</a>` : "",
-        p.mapLink ? `<a href="${esc(p.mapLink)}" target="_blank" rel="noopener">📍 Location on map ↗</a>` : "",
-      ].filter(Boolean).join(" &nbsp;·&nbsp; ")}</div>` : ""}
+      ${p.link ? `<div class="metad"><a href="${esc(p.link)}" target="_blank" rel="noopener">Photos / listing ↗</a></div>` : ""}
       <div class="prop-owner">
         ${p.ownerName || p.ownerPhone ? `<span>Owner: <b>${esc(p.ownerName || "—")}</b>${p.ownerPhone ? " · " + esc(p.ownerPhone) : ""}</span>` : ""}
         ${np ? `<a class="obtn w" target="_blank" rel="noopener" href="https://wa.me/91${np}?text=${encodeURIComponent(ownerWaMsg({ name: p.ownerName, config: p.config, project: p.name, location: p.location, listingFor: p.listingFor }))}">${svgWA} WhatsApp</a>
@@ -1574,6 +1581,12 @@
         <button class="obtn" data-visit title="Log a site visit done today">👣 +1 Visit</button>
         ${p.photos?.length ? `<button class="obtn" data-sharephotos title="Share photos + write-up">📤 Share ${p.photos.length}</button>` : ""}
         <select data-ps aria-label="Property status" style="margin-left:auto">${PSTATUSES.map((s) => `<option${p.status === s ? " selected" : ""}>${s}</option>`).join("")}</select>
+      </div>
+      <div class="prop-map-row">
+        <span class="pm-label" title="Google Maps link">📍</span>
+        <input data-maplink type="url" class="${p.mapLink ? "set" : ""}" value="${esc(p.mapLink || "")}"
+          placeholder="Paste the Google Maps link for this property" aria-label="Google Maps link">
+        ${p.mapLink ? `<a class="obtn pm-open" href="${esc(p.mapLink)}" target="_blank" rel="noopener" title="Open in Google Maps">Open ↗</a>` : ""}
       </div>
       <div class="prop-remark-row">
         <input data-rm list="remark-options" placeholder="Add a remark — earlier ones are kept" aria-label="Add a property remark">
@@ -1609,6 +1622,15 @@
       p.updatedAt = Date.now(); save();
     }));
     c.querySelector("[data-ubdone]").addEventListener("click", () => { c.replaceWith(propCardEl(p)); });
+    c.querySelector("[data-maplink]").addEventListener("change", (e) => {
+      let v = e.target.value.trim();
+      // a pasted maps.app.goo.gl / google.com/maps link often arrives without the scheme
+      if (v && !/^https?:\/\//i.test(v)) v = "https://" + v.replace(/^\/+/, "");
+      if (v === (p.mapLink || "")) return;
+      p.mapLink = v; p.updatedAt = Date.now(); save();
+      c.replaceWith(propCardEl(p));
+      toast(v ? "Location link saved" : "Location link cleared");
+    });
     c.querySelector("[data-rm]").addEventListener("change", (e) => {
       if (!addRemark(p, e.target.value)) { e.target.value = ""; return; }
       save(); c.replaceWith(propCardEl(p));
