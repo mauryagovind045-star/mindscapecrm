@@ -375,6 +375,29 @@
     margin-top: 8px; display: inline-block; font-size: 12.5px; font-weight: 600;
     color: var(--hot); background: var(--hot-soft); border-radius: 8px; padding: 4px 10px;
   }
+  .prop-remarks { list-style: none; margin: 9px 0 0; }
+  .prop-remarks li {
+    position: relative; display: flex; align-items: baseline; gap: 8px;
+    padding: 5px 0 5px 14px; border-left: 2px solid var(--line); margin-left: 4px; font-size: 13px;
+  }
+  .prop-remarks li::before {
+    content: ""; position: absolute; left: -5px; top: 10px;
+    width: 8px; height: 8px; border-radius: 50%; background: var(--hot);
+  }
+  .prop-remarks li:not(:first-child)::before { background: var(--line-strong); }
+  .prop-remarks .rm-ts {
+    font-family: var(--font-mono); font-size: 10.5px; color: var(--muted);
+    flex-shrink: 0; min-width: 92px;
+  }
+  .prop-remarks .rm-text { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+  .prop-remarks li:first-child .rm-text { font-weight: 600; color: var(--hot); }
+  .prop-remarks .rm-del {
+    flex-shrink: 0; color: var(--muted); font-size: 13px; line-height: 1;
+    padding: 2px 5px; border-radius: 6px; opacity: 0; transition: opacity 0.15s;
+  }
+  .prop-remarks li:hover .rm-del, .prop-remarks .rm-del:focus { opacity: 1; }
+  .prop-remarks .rm-del:hover { color: var(--overdue); background: var(--overdue-soft); }
+  .rm-more { font-size: 12px; color: var(--iris); padding: 2px 0 0 18px; font-weight: 600; }
 
   .photo-strip { display: flex; gap: 6px; overflow-x: auto; margin-top: 9px; -webkit-overflow-scrolling: touch; }
   .photo-strip img {
@@ -743,7 +766,8 @@
       <div class="field"><label for="pr-avail">Available from</label><input id="pr-avail" type="date"></div>
     </div>
     <div class="field"><label for="pr-posted">Posted on (portal listing date)</label><input id="pr-posted" type="date"></div>
-    <div class="field"><label for="pr-remark">Remark (current position)</label><input id="pr-remark" list="remark-options" placeholder="e.g. Rented out but available for sale"></div>
+    <div class="field"><label for="pr-remark">Remark (current position)</label><input id="pr-remark" list="remark-options" placeholder="e.g. Rented out but available for sale">
+      <span class="sync-status" id="pr-remark-hint" style="margin:4px 0 0"></span></div>
     <div class="field"><label for="pr-link">Photos / listing link</label><input id="pr-link" type="url" placeholder="https://…"></div>
     <div class="field"><label for="pr-map">Google Maps location link</label><input id="pr-map" type="url" placeholder="https://maps.app.goo.gl/…"></div>
     <div class="field"><label for="pr-notes">Write-up / remarks</label><textarea id="pr-notes" rows="3" placeholder="Sea view, 2 covered parkings, pets allowed, keys with watchman…"></textarea></div>
@@ -903,6 +927,13 @@
   let leads = loadJSON(STORE_KEY, []);
   let tombstones = loadJSON(TOMB_KEY, {});
   let props = loadJSON(PROPS_KEY, []);
+  // one-time: turn each property's single remark into the first entry of its remark log
+  if (props.some((p) => !Array.isArray(p.remarks))) {
+    for (const p of props) if (!Array.isArray(p.remarks)) {
+      p.remarks = p.remark ? [{ ts: p.updatedAt || p.createdAt || Date.now(), text: p.remark }] : [];
+    }
+    localStorage.setItem(PROPS_KEY, JSON.stringify(props));
+  }
   let propTombs = loadJSON(PROP_TOMB_KEY, {});
   let owners = loadJSON(OWNERS_KEY, []);
   let ownerTombs = loadJSON(OWNER_TOMB_KEY, {});
@@ -1382,7 +1413,8 @@
       if (state.pstat && p.status !== state.pstat) return false;
       if (state.pbhk && (p.config || "").trim() !== state.pbhk) return false;
       if (state.pfurn && (p.furnishing || "") !== state.pfurn) return false;
-      if (q && !([p.name, p.unit, p.block, p.facing, p.location, p.zone, p.ownerName, p.ownerPhone, p.config, p.ptype, p.notes, p.remark]
+      if (q && !([p.name, p.unit, p.block, p.facing, p.location, p.zone, p.ownerName, p.ownerPhone, p.config, p.ptype, p.notes,
+        (p.remarks || []).map((r) => r.text).join(" "), p.remark]
         .map((v) => v || "").join(" ").toLowerCase().includes(q))) return false;
       return true;
     });
@@ -1450,6 +1482,55 @@
     for (const p of f) list.appendChild(propCardEl(p));
   }
 
+  /* ---------- Property remarks ---------- */
+  // A property keeps a log of remarks, newest first, so a new one never overwrites
+  // the last. p.remark mirrors the newest entry — search, the write-up and the
+  // property modal still read that single field.
+
+  const REMARK_SHOW = 3;
+
+  function propRemarks(p) {
+    // the old single remark becomes the first entry in the log
+    if (!Array.isArray(p.remarks)) {
+      p.remarks = p.remark ? [{ ts: p.updatedAt || p.createdAt || Date.now(), text: p.remark }] : [];
+    }
+    return p.remarks;
+  }
+  function rmTs(ts) {
+    return new Date(ts).toLocaleString("en-IN", { day: "numeric", month: "short", hour: "numeric", minute: "2-digit" });
+  }
+  function addRemark(p, text) {
+    const t = String(text || "").trim();
+    if (!t) return false;
+    propRemarks(p).push({ ts: Date.now(), text: t });
+    p.remark = t;
+    p.updatedAt = Date.now();
+    return true;
+  }
+  function bindRemarkDeletes(card, p) {
+    card.querySelectorAll("[data-rmdel]").forEach((b) => b.addEventListener("click", () => {
+      const rs = propRemarks(p), i = Number(b.dataset.rmdel);
+      if (!rs[i] || !confirm("Delete this remark?\n\n" + rs[i].text)) return;
+      rs.splice(i, 1);
+      p.remark = rs.length ? rs[rs.length - 1].text : "";
+      p.updatedAt = Date.now(); save();
+      card.replaceWith(propCardEl(p));
+      toast("Remark deleted");
+    }));
+  }
+  function remarksHtml(p, showAll) {
+    const rs = propRemarks(p);
+    if (!rs.length) return "";
+    const newestFirst = rs.map((r, i) => ({ ...r, i })).reverse();
+    const shown = showAll ? newestFirst : newestFirst.slice(0, REMARK_SHOW);
+    const hidden = newestFirst.length - shown.length;
+    return `<ul class="prop-remarks" data-remarks>` +
+      shown.map((r) => `<li><span class="rm-ts">${rmTs(r.ts)}</span><span class="rm-text">${esc(r.text)}</span>` +
+        `<button class="rm-del" data-rmdel="${r.i}" title="Delete this remark" aria-label="Delete this remark">✕</button></li>`).join("") +
+      `</ul>` +
+      (hidden > 0 ? `<button class="rm-more" data-rmmore>Show ${hidden} earlier remark${hidden > 1 ? "s" : ""}</button>` : "");
+  }
+
   function propCardEl(p) {
     const c = document.createElement("div");
     c.className = "card" + (PROP_INACTIVE.includes(p.status) ? " done" : "");
@@ -1474,7 +1555,7 @@
         <select data-uf="facing" aria-label="Facing"><option value="">Facing —</option>${FACINGS.map((f) => `<option${p.facing === f ? " selected" : ""}>${f}</option>`).join("")}</select>
         <button class="cal-btn" data-ubdone>Done</button>
       </div>
-      ${p.remark ? `<div class="prop-remark">📝 ${esc(p.remark)}</div>` : ""}
+      ${remarksHtml(p)}
       ${p.visits?.length ? `<div class="metad">👣 <b>${p.visits.length}</b> site visit${p.visits.length > 1 ? "s" : ""} done · last on ${fmtD(p.visits[p.visits.length - 1])} <button class="obtn" data-unvisit title="Remove the last logged visit" style="margin-left:6px">↺ undo</button></div>` : ""}
       ${p.photos?.length ? '<div class="photo-strip" data-photostrip></div>' : ""}
       ${p.postedOn || p.availableFrom ? `<div class="metad">${[p.postedOn ? "Posted " + fmtD(p.postedOn) : "", p.availableFrom ? "Available from " + fmtD(p.availableFrom) : ""].filter(Boolean).join(" · ")}</div>` : ""}
@@ -1495,7 +1576,7 @@
         <select data-ps aria-label="Property status" style="margin-left:auto">${PSTATUSES.map((s) => `<option${p.status === s ? " selected" : ""}>${s}</option>`).join("")}</select>
       </div>
       <div class="prop-remark-row">
-        <input data-rm list="remark-options" placeholder="Add a remark — e.g. Rented out but available for sale" value="${esc(p.remark || "")}" aria-label="Property remark">
+        <input data-rm list="remark-options" placeholder="Add a remark — earlier ones are kept" aria-label="Add a property remark">
       </div>`;
     const strip = c.querySelector("[data-photostrip]");
     if (strip) renderPhotoStrip(p, strip);
@@ -1529,9 +1610,17 @@
     }));
     c.querySelector("[data-ubdone]").addEventListener("click", () => { c.replaceWith(propCardEl(p)); });
     c.querySelector("[data-rm]").addEventListener("change", (e) => {
-      p.remark = e.target.value.trim(); p.updatedAt = Date.now();
+      if (!addRemark(p, e.target.value)) { e.target.value = ""; return; }
       save(); c.replaceWith(propCardEl(p));
-      if (p.remark) toast("Remark saved");
+      toast("Remark added — " + p.remarks.length + " on this property");
+    });
+    bindRemarkDeletes(c, p);
+    c.querySelector("[data-rmmore]")?.addEventListener("click", (e) => {
+      const list = c.querySelector("[data-remarks]");
+      e.target.remove();
+      list.insertAdjacentHTML("afterend", remarksHtml(p, true));
+      list.remove();
+      bindRemarkDeletes(c, p);
     });
     c.querySelector("[data-copywr]").addEventListener("click", () => {
       copyText(propWriteup(p))
@@ -1795,6 +1884,9 @@
     $("pr-avail").value = p?.availableFrom || "";
     $("pr-posted").value = p?.postedOn || "";
     $("pr-remark").value = p?.remark || "";
+    $("pr-remark-hint").textContent = p && propRemarks(p).length > 1
+      ? propRemarks(p).length + " remarks logged — typing a new one adds to them"
+      : "Adds to the remark log; it won't replace earlier ones.";
     $("pr-link").value = p?.link || "";
     $("pr-map").value = p?.mapLink || "";
     $("pr-notes").value = p?.notes || "";
@@ -1817,14 +1909,20 @@
       size: $("pr-size").value.trim(), furnishing: $("pr-furnish").value,
       floor: $("pr-floor").value.trim(), ownerName: $("pr-owner").value.trim(),
       ownerPhone: $("pr-ophone").value.trim(), status: $("pr-status").value,
-      availableFrom: $("pr-avail").value || "", postedOn: $("pr-posted").value || "", remark: $("pr-remark").value.trim(), link: $("pr-link").value.trim(), mapLink: $("pr-map").value.trim(),
+      availableFrom: $("pr-avail").value || "", postedOn: $("pr-posted").value || "", link: $("pr-link").value.trim(), mapLink: $("pr-map").value.trim(),
       notes: $("pr-notes").value.trim(), updatedAt: Date.now(),
     };
+    // the modal's remark box adds to the log rather than replacing it
+    const newRemark = $("pr-remark").value.trim();
     if (editingPropId) {
-      Object.assign(props.find((x) => x.id === editingPropId), data);
+      const cur = props.find((x) => x.id === editingPropId);
+      Object.assign(cur, data);
+      if (newRemark && newRemark !== (propRemarks(cur).slice(-1)[0]?.text || "")) addRemark(cur, newRemark);
       toast("Property updated");
     } else {
-      props.unshift({ id: uid(), createdAt: Date.now(), ...data });
+      const fresh = { id: uid(), createdAt: Date.now(), ...data, remarks: [] };
+      if (newRemark) addRemark(fresh, newRemark);
+      props.unshift(fresh);
       toast("Property added");
     }
     save(); render(); closePropModal();
