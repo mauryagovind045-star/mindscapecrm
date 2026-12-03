@@ -1416,8 +1416,17 @@
 
   const PROP_INACTIVE = ["Rented Out", "Sold", "Not Available"];
 
+  // When a property was added. Older records that predate createdAt fall back to
+  // updatedAt so they still sort sensibly instead of all landing at the bottom.
+  function propAddedTs(p) {
+    return Number(p.createdAt) || Number(p.updatedAt) || 0;
+  }
+
   function propFiltered() {
     const q = state.pq.toLowerCase();
+    // Insertion order, used only to break ties — a batch added in the same
+    // millisecond keeps its last-added entry on top.
+    const order = new Map(props.map((p, i) => [p, i]));
     return props.filter((p) => {
       if (state.pcat && p.listingFor !== state.pcat) return false;
       if (state.pstat && p.status !== state.pstat) return false;
@@ -1427,7 +1436,14 @@
         (p.remarks || []).map((r) => r.text).join(" "), p.remark]
         .map((v) => v || "").join(" ").toLowerCase().includes(q))) return false;
       return true;
-    });
+    })
+      // Newest first, so a property you just added is the first card you see
+      // instead of sitting behind every older one. Sorts the filtered copy, never
+      // `props` itself — save() writes that array out, and reordering it would
+      // rewrite every record's position in storage. Keyed on when the property
+      // was added, not when it was last touched, so editing an old record or
+      // adding a remark does not jump it to the top.
+      .sort((a, b) => (propAddedTs(b) - propAddedTs(a)) || (order.get(b) - order.get(a)));
   }
 
   function renderProps() {
