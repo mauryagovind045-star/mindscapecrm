@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <title>Mindscape CRM</title>
 <meta name="theme-color" content="#221b41">
 <link rel="manifest" href="manifest.webmanifest">
@@ -61,6 +61,10 @@
     font-size: 14px;
     line-height: 1.5;
     -webkit-font-smoothing: antialiased;
+    /* installed on a phone the app owns the whole screen: keep clear of notch and home bar */
+    padding-left: env(safe-area-inset-left);
+    padding-right: env(safe-area-inset-right);
+    overscroll-behavior-y: none;
   }
 
   button { font: inherit; cursor: pointer; color: inherit; background: none; border: none; }
@@ -68,7 +72,7 @@
 
   :focus-visible { outline: 2px solid var(--iris); outline-offset: 2px; border-radius: 4px; }
 
-  .wrap { max-width: 880px; margin: 0 auto; padding: 0 14px 90px; }
+  .wrap { max-width: 880px; margin: 0 auto; padding: 0 14px calc(90px + env(safe-area-inset-bottom)); }
 
   /* ---------- Header ---------- */
   header.topbar {
@@ -80,6 +84,7 @@
     border-bottom: 1px solid var(--line);
     margin: 0 -14px;
     padding: 10px 14px;
+    padding-top: calc(10px + env(safe-area-inset-top));
   }
 
   .brand-row { display: flex; align-items: center; gap: 8px; }
@@ -117,6 +122,7 @@
   .sync-dot { width: 8px; height: 8px; border-radius: 50%; background: var(--line-strong); flex-shrink: 0; }
   .sync-dot.ok { background: var(--won); }
   .sync-dot.syncing { background: #e8a33d; }
+  .sync-dot.pending { background: #e8a33d; box-shadow: 0 0 0 3px rgba(232, 163, 61, 0.25); }
   .sync-dot.error { background: var(--overdue); }
 
   .menu-wrap { position: relative; }
@@ -409,9 +415,9 @@
     display: flex; align-items: center; justify-content: center;
   }
   .photo-view img { max-width: 95vw; max-height: 80vh; border-radius: 8px; }
-  .photo-view .pv-close { position: absolute; top: 14px; right: 14px; color: #fff; font-size: 24px; padding: 8px 12px; }
+  .photo-view .pv-close { position: absolute; top: calc(14px + env(safe-area-inset-top)); right: 14px; color: #fff; font-size: 24px; padding: 8px 12px; }
   .photo-view .pv-del {
-    position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%);
+    position: absolute; bottom: calc(20px + env(safe-area-inset-bottom)); left: 50%; transform: translateX(-50%);
     color: #fff; border: 1px solid rgba(255,255,255,0.45); border-radius: 999px;
     padding: 8px 18px; font-weight: 600; font-size: 13px;
   }
@@ -498,7 +504,7 @@
   }
   .panel.open { transform: translateX(0); visibility: visible; transition-delay: 0s; }
 
-  .panel-head { display: flex; align-items: center; justify-content: space-between; padding: 16px 20px 0; }
+  .panel-head { display: flex; align-items: center; justify-content: space-between; padding: calc(16px + env(safe-area-inset-top)) 20px 0; }
   .panel-head h2 { font-family: var(--font-display); font-size: 19px; font-weight: 800; letter-spacing: -0.01em; }
   .panel-close { padding: 6px; border-radius: 6px; color: var(--muted); line-height: 0; }
   .panel-close:hover { background: var(--bg); color: var(--ink); }
@@ -511,7 +517,7 @@
   .field textarea { resize: vertical; min-height: 60px; }
   .field-row { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
 
-  .panel-actions { display: flex; gap: 10px; padding: 13px 20px; border-top: 1px solid var(--line); }
+  .panel-actions { display: flex; gap: 10px; padding: 13px 20px calc(13px + env(safe-area-inset-bottom)); border-top: 1px solid var(--line); }
   .panel-actions .btn-primary { flex: 1; }
   .btn-danger { color: var(--overdue); }
   .btn-danger:hover { background: var(--overdue-soft); }
@@ -529,7 +535,8 @@
   /* ---------- Sync modal ---------- */
   .modal-backdrop {
     position: fixed; inset: 0; background: rgba(34, 27, 65, 0.45);
-    display: flex; align-items: center; justify-content: center; z-index: 70; padding: 16px;
+    display: flex; align-items: center; justify-content: center; z-index: 70;
+    padding: calc(16px + env(safe-area-inset-top)) 16px calc(16px + env(safe-area-inset-bottom));
   }
   .modal {
     background: var(--surface); border-radius: 14px; box-shadow: var(--shadow-lift);
@@ -543,7 +550,8 @@
   .sync-help a { color: var(--iris); }
   .sync-status { font-size: 12.5px; min-height: 18px; margin-bottom: 10px; color: var(--muted); }
   .sync-status.error { color: var(--overdue); }
-  .modal-actions { display: flex; gap: 10px; justify-content: flex-end; }
+  .modal-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+  .modal-actions #sync-disconnect { margin-right: auto; }
 
   /* ---------- Local inventory folder ---------- */
   .fv-head { display: flex; align-items: baseline; gap: 8px; flex-wrap: wrap; margin-bottom: 2px; }
@@ -571,7 +579,7 @@
 
   /* ---------- Toast ---------- */
   .toast {
-    position: fixed; bottom: 22px; left: 50%; transform: translate(-50%, 80px);
+    position: fixed; bottom: calc(22px + env(safe-area-inset-bottom)); left: 50%; transform: translate(-50%, 80px);
     background: var(--ink); color: #f2effc; padding: 10px 18px; border-radius: 999px;
     font-weight: 500; box-shadow: var(--shadow-lift); transition: transform 0.25s; z-index: 80;
   }
@@ -581,6 +589,9 @@
     .track2 { grid-template-columns: 1fr; }
     .fld.full { grid-column: 1; }
     .field-row { grid-template-columns: 1fr; }
+    /* iOS zooms the whole page when you tap a control smaller than 16px */
+    input, select, textarea { font-size: 16px; }
+    .panel { width: 100vw; }
   }
 
   @media (prefers-reduced-motion: reduce) {
@@ -730,6 +741,7 @@
     <div class="sync-status" id="sync-msg"></div>
     <div class="modal-actions">
       <button class="btn btn-danger" id="sync-disconnect">Disconnect</button>
+      <button class="btn" id="sync-now" hidden>Sync now</button>
       <button class="btn" id="sync-cancel">Cancel</button>
       <button class="btn btn-primary" id="sync-save">Save &amp; sync</button>
     </div>
@@ -2935,6 +2947,17 @@
   /* ---------- GitHub sync ---------- */
 
   let syncTimer = null, syncing = false, syncQueued = false;
+  let syncRetryTimer = null, syncFails = 0, lastPullAt = 0;
+  let syncEtag = null, syncSha = null;        // let GitHub answer "nothing changed" to idle polls
+  const DIRTY_KEY = "mindscape-dirty-v1";
+  const PULL_EVERY = 60000;                   // refresh from the repo about once a minute while open
+  const RESUME_STALE = 15000;                 // on reopening, re-pull if the last one is older than this
+
+  // True while this device holds edits the repo hasn't accepted yet. It is persisted
+  // on purpose: a phone can freeze the page mid-push, and the flag is what makes the
+  // app retry that push the next time it opens instead of silently dropping it.
+  const isDirty = () => { try { return localStorage.getItem(DIRTY_KEY) === "1"; } catch { return false; } };
+  const setDirty = (on) => { try { on ? localStorage.setItem(DIRTY_KEY, "1") : localStorage.removeItem(DIRTY_KEY); } catch {} };
 
   function b64encode(str) {
     const bytes = new TextEncoder().encode(str);
@@ -3020,23 +3043,42 @@
     box.classList.toggle("error", stateName === "error");
   }
 
-  function scheduleSync() {
+  function scheduleSync(delay = 12000) {
     if (!syncCfg) return;
+    setDirty(true);
+    setSyncStatus("pending", "Saved on this device — sending…");
     clearTimeout(syncTimer);
-    syncTimer = setTimeout(syncNow, 12000);   // coalesce bursts of edits into one push
+    syncTimer = setTimeout(() => syncNow(), delay);   // coalesce bursts of edits into one push
   }
 
-  async function syncNow(attempt = 0) {
+  // Pulls whatever the other device wrote, merges it with what is here, and pushes
+  // the result back. `conditional` lets the idle once-a-minute poll ask GitHub "has
+  // anything changed?" and get a 304 — no download, and no rate-limit cost.
+  async function syncNow(opts = {}) {
+    const { attempt = 0, conditional = false } = opts;
     if (!syncCfg?.repo || !syncCfg?.token) return;
     if (syncing) { syncQueued = true; return; }
+    if (!navigator.onLine) {
+      setSyncStatus("error", isDirty()
+        ? "Offline — your changes are safe here and go up the moment you have signal."
+        : "Offline — showing the last synced data.");
+      return;
+    }
     syncing = true;
+    clearTimeout(syncRetryTimer);
+    clearTimeout(syncTimer); syncTimer = null;
     setSyncStatus("syncing", "Syncing…");
     const url = `https://api.github.com/repos/${syncCfg.repo}/contents/${SYNC_FILE}`;
     const headers = { "Authorization": "Bearer " + syncCfg.token, "Accept": "application/vnd.github+json" };
     try {
-      let remote = null, sha = null;
-      const res = await fetch(url, { headers, cache: "no-store" });
-      if (res.status === 200) {
+      let remote = null, sha = null, unchanged = false;
+      const getHeaders = { ...headers };
+      if (conditional && syncEtag && syncSha) getHeaders["If-None-Match"] = syncEtag;
+      const res = await fetch(url, { headers: getHeaders, cache: "no-store" });
+      if (res.status === 304) {
+        unchanged = true;            // repo is byte-for-byte what we last merged
+        sha = syncSha;
+      } else if (res.status === 200) {
         const j = await res.json();
         sha = j.sha;
         if (j.content) {
@@ -3047,46 +3089,105 @@
           if (raw.ok) { try { remote = JSON.parse(await raw.text()); } catch { remote = null; } }
         }
         if (!remote) throw new Error("Couldn't read the synced data — will retry.");
+        syncEtag = res.headers.get("ETag"); syncSha = sha;
       } else if (res.status === 401 || res.status === 403) {
         throw new Error("Token was rejected — check it in Sync settings.");
-      } else if (res.status !== 404) {
+      } else if (res.status === 404) {
+        syncEtag = null; syncSha = null;   // first ever push to a fresh repo
+      } else {
         throw new Error("GitHub returned " + res.status);
       }
-      const merged = mergeRemote(remote);
-      leads = merged.leads; tombstones = merged.tombstones;
-      props = merged.props; propTombs = merged.propTombstones;
-      owners = merged.owners; ownerTombs = merged.ownerTombstones;
-      newsLeads = merged.newsLeads; newsTombs = merged.newsTombstones;
-      outreach = merged.outreach;
-      persistLocal(); fillFilters(); render();
-      const body = serialize();
-      const remoteBody = remote && remote.version === 2 ? JSON.stringify({ version: 2, leads: remote.leads, tombstones: remote.tombstones || {}, props: remote.props || [], propTombstones: remote.propTombstones || {}, owners: remote.owners || [], ownerTombstones: remote.ownerTombstones || {}, newsLeads: remote.newsLeads || [], newsTombstones: remote.newsTombstones || {}, outreach: remote.outreach || {} }) : null;
-      if (body !== remoteBody) {
+
+      let body, needsPush;
+      if (unchanged) {
+        body = serialize();
+        needsPush = isDirty();
+      } else {
+        const merged = mergeRemote(remote);
+        leads = merged.leads; tombstones = merged.tombstones;
+        props = merged.props; propTombs = merged.propTombstones;
+        owners = merged.owners; ownerTombs = merged.ownerTombstones;
+        newsLeads = merged.newsLeads; newsTombs = merged.newsTombstones;
+        outreach = merged.outreach;
+        persistLocal(); fillFilters(); render();
+        body = serialize();
+        const remoteBody = remote && remote.version === 2 ? JSON.stringify({ version: 2, leads: remote.leads, tombstones: remote.tombstones || {}, props: remote.props || [], propTombstones: remote.propTombstones || {}, owners: remote.owners || [], ownerTombstones: remote.ownerTombstones || {}, newsLeads: remote.newsLeads || [], newsTombstones: remote.newsTombstones || {}, outreach: remote.outreach || {} }) : null;
+        needsPush = body !== remoteBody;
+      }
+
+      if (needsPush) {
         const put = await fetch(url, {
           method: "PUT", headers,
           body: JSON.stringify({ message: "Sync leads from Mindscape", content: b64encode(body), ...(sha ? { sha } : {}) }),
         });
-        if ((put.status === 409 || put.status === 422) && attempt < 2) { syncing = false; return syncNow(attempt + 1); }
+        if ((put.status === 409 || put.status === 422) && attempt < 3) {
+          // the other device wrote first — re-read and merge on top of its version
+          syncing = false; syncEtag = null; syncSha = null;
+          return syncNow({ attempt: attempt + 1 });
+        }
         if (!put.ok) throw new Error("GitHub returned " + put.status);
+        const pj = await put.json().catch(() => null);
+        syncSha = pj?.content?.sha || null;
+        syncEtag = null;             // our own write moved the file on; re-read it next poll
       }
+      setDirty(false);               // everything here is now in the repo
+      syncFails = 0;
+      lastPullAt = Date.now();
       setSyncStatus("ok", "Synced at " + new Date().toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" }));
     } catch (e) {
-      setSyncStatus("error", e.message || "Sync failed — will retry on next change.");
+      // the dirty flag stays set: these edits still exist only on this device
+      syncFails++;
+      const pend = isDirty() ? " Your changes are safe on this device." : "";
+      setSyncStatus("error", (e.message || "Sync failed.") + pend);
+      if (syncCfg && navigator.onLine) {
+        const wait = Math.min(20000 * 2 ** (syncFails - 1), 5 * 60000);
+        syncRetryTimer = setTimeout(() => syncNow(), wait);     // keep trying on its own
+      }
     } finally {
       syncing = false;
-      if (syncQueued) { syncQueued = false; scheduleSync(); }
+      if (syncQueued) { syncQueued = false; clearTimeout(syncTimer); syncTimer = setTimeout(() => syncNow(), 1500); }
     }
   }
 
+  /* ---------- Keeping a phone and a laptop in step ---------- */
+  // Installed on a phone this app is resumed far more often than it is loaded, so a
+  // sync on startup alone is not enough: every way back into the app has to pull.
+
   document.addEventListener("visibilitychange", () => {
-    if (document.visibilityState === "hidden" && syncTimer) { clearTimeout(syncTimer); syncNow(); }
+    if (!syncCfg) return;
+    if (document.visibilityState === "hidden") {
+      // leaving: push now rather than waiting out the debounce, since the phone is
+      // about to freeze this page and the pending timer would never fire
+      if (syncTimer || isDirty()) syncNow();
+    } else if (Date.now() - lastPullAt > RESUME_STALE) {
+      syncNow();                     // coming back: show what the other device did
+    }
   });
+
+  // iOS resumes a standalone PWA from a frozen page instead of reloading it
+  window.addEventListener("pageshow", (e) => { if (e.persisted && syncCfg) syncNow(); });
+
+  // back in signal after a dead zone — push whatever was queued
+  window.addEventListener("online", () => { if (syncCfg) syncNow(); });
+  window.addEventListener("offline", () => {
+    if (syncCfg) setSyncStatus("error", isDirty()
+      ? "Offline — your changes are safe here and go up the moment you have signal."
+      : "Offline — showing the last synced data.");
+  });
+
+  // slow background refresh, so a phone left sitting open still catches the laptop's edits
+  setInterval(() => {
+    if (!syncCfg || syncing || document.visibilityState !== "visible" || !navigator.onLine) return;
+    if (Date.now() - lastPullAt < PULL_EVERY - 2000) return;
+    syncNow({ conditional: true });
+  }, PULL_EVERY);
 
   function openSyncModal() {
     $("s-repo").value = syncCfg?.repo || "mauryagovind045-star/mindscape-data";
     $("s-token").value = syncCfg?.token || "";
     $("s-ai").value = aiCfg?.key || "";
     $("sync-disconnect").hidden = !syncCfg;
+    $("sync-now").hidden = !syncCfg;
     fsStatus();
     $("sync-backdrop").hidden = false;
     $("s-token").focus();
@@ -3503,6 +3604,12 @@
   });
 
   $("sync-btn").addEventListener("click", openSyncModal);
+  $("sync-now").addEventListener("click", async () => {
+    if (!syncCfg) return;
+    syncEtag = null;                 // ignore the "nothing changed" shortcut: this is a deliberate refresh
+    await syncNow();
+    if (!$("sync-msg").classList.contains("error")) { closeSyncModal(); toast("Up to date"); }
+  });
   $("sync-cancel").addEventListener("click", closeSyncModal);
   $("sync-backdrop").addEventListener("click", (e) => { if (e.target === $("sync-backdrop")) closeSyncModal(); });
   $("sync-save").addEventListener("click", async () => {
