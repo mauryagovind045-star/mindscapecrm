@@ -551,6 +551,15 @@
   .sync-status { font-size: 12.5px; min-height: 18px; margin-bottom: 10px; color: var(--muted); }
   .sync-status.error { color: var(--overdue); }
   .modal-actions { display: flex; gap: 10px; justify-content: flex-end; flex-wrap: wrap; }
+
+  /* Setting up a second device: copy a code on one, paste it on the other */
+  .pair-box {
+    background: var(--bg); border: 1px solid var(--line); border-radius: 10px;
+    padding: 12px; margin-bottom: 14px; display: flex; flex-direction: column; gap: 8px;
+  }
+  .pair-box .btn { justify-content: center; }
+  .pair-hint { font-size: 12px; color: var(--muted); line-height: 1.45; }
+  .pair-or { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.08em; text-align: center; }
   .modal-actions #sync-disconnect { margin-right: auto; }
 
   /* ---------- Local inventory folder ---------- */
@@ -711,6 +720,13 @@
   <div class="modal" role="dialog" aria-modal="true" aria-label="Sync settings">
     <h2>Sync across devices</h2>
     <p class="modal-sub">Your leads are saved to a private GitHub repository, so every device set up with the same token stays in sync.</p>
+    <div class="pair-box">
+      <button class="btn btn-primary" type="button" id="pair-paste" hidden>Paste setup code</button>
+      <button class="btn" type="button" id="pair-copy" hidden>Copy setup code for another device</button>
+      <p class="pair-hint" id="pair-hint"></p>
+      <input id="pair-input" placeholder="Paste the setup code here" autocomplete="off" hidden>
+      <p class="pair-or" id="pair-or" hidden>or set it up by hand</p>
+    </div>
     <div class="field"><label for="s-repo">Data repository</label><input id="s-repo" placeholder="owner/repo" autocomplete="off"></div>
     <div class="field"><label for="s-token">GitHub token</label><input id="s-token" type="password" placeholder="github_pat_…" autocomplete="off"></div>
     <div class="field"><label for="s-ai">Claude API key (for 📷 Scan)</label><input id="s-ai" type="password" placeholder="sk-ant-…" autocomplete="off"></div>
@@ -3182,12 +3198,75 @@
     syncNow({ conditional: true });
   }, PULL_EVERY);
 
+  /* ---------- Setting up another device ---------- */
+  // Typing a 93-character token on a phone keyboard is the worst part of this app.
+  // Instead one device hands the whole setup to the other as a single code: copy it
+  // on the computer, tap Paste on the phone. A Mac and an iPhone share a clipboard,
+  // so usually there is nothing to carry across at all.
+
+  function pairCode() {
+    if (!syncCfg) return "";
+    const body = syncCfg.repo + "~" + syncCfg.token + (aiCfg?.key ? "~" + aiCfg.key : "");
+    return location.origin + location.pathname + "#p=" + encodeURIComponent(body);
+  }
+
+  function parsePair(raw) {
+    let str = (raw || "").trim();
+    if (!str) return null;
+    const at = str.indexOf("#p=");
+    if (at >= 0) str = str.slice(at + 3);
+    try { str = decodeURIComponent(str.trim()); } catch { return null; }
+    const parts = str.split("~");
+    if (parts.length < 2) return null;
+    const repo = parts[0].trim().replace(/^https:\/\/github\.com\//, "").replace(/\/$/, "");
+    const token = parts[1].trim();
+    const ai = (parts[2] || "").trim();
+    if (!repo.includes("/") || !token) return null;
+    return { repo, token, ai };
+  }
+
+  async function applyPair(p) {
+    syncCfg = { repo: p.repo, token: p.token };
+    localStorage.setItem(SYNC_KEY, JSON.stringify(syncCfg));
+    if (p.ai) setAiKey(p.ai);
+    $("s-repo").value = p.repo; $("s-token").value = p.token;
+    if (p.ai) $("s-ai").value = p.ai;
+    toast("Connected — fetching your leads…");
+    await syncNow();
+    if ($("sync-msg").classList.contains("error")) {
+      toast("That code was refused — copy a fresh one on the other device");
+    } else {
+      closeSyncModal();
+      toast("This device is set up");
+    }
+  }
+
+  async function copyText(text) {
+    try { await navigator.clipboard.writeText(text); return true; } catch {}
+    const ta = document.createElement("textarea");
+    ta.value = text;
+    ta.style.cssText = "position:fixed;top:0;left:0;opacity:0";
+    document.body.appendChild(ta);
+    ta.focus(); ta.select();
+    let ok = false;
+    try { ok = document.execCommand("copy"); } catch {}
+    ta.remove();
+    return ok;
+  }
+
   function openSyncModal() {
     $("s-repo").value = syncCfg?.repo || "mauryagovind045-star/mindscape-data";
     $("s-token").value = syncCfg?.token || "";
     $("s-ai").value = aiCfg?.key || "";
     $("sync-disconnect").hidden = !syncCfg;
     $("sync-now").hidden = !syncCfg;
+    $("pair-copy").hidden = !syncCfg;
+    $("pair-paste").hidden = !!syncCfg;
+    $("pair-input").hidden = true; $("pair-input").value = "";
+    $("pair-or").hidden = !!syncCfg;
+    $("pair-hint").textContent = syncCfg
+      ? "Copy this, then on the other device open Sync and tap \u201cPaste setup code\u201d. It carries the repository, the token and your Claude key — anyone who gets it can read and change your leads, so don\u2019t share it."
+      : "Already working on another device? Copy the setup code there and tap this — nothing to type.";
     fsStatus();
     $("sync-backdrop").hidden = false;
     $("s-token").focus();
@@ -3604,6 +3683,57 @@
   });
 
   $("sync-btn").addEventListener("click", openSyncModal);
+  $("pair-copy").addEventListener("click", async () => {
+    if (!syncCfg) return;
+    const code = pairCode();
+    if (await copyText(code)) { toast("Setup code copied"); return; }
+    const box = $("pair-input");                 // clipboard blocked: let them copy it by hand
+    box.hidden = false; box.value = code; box.focus(); box.select();
+    toast("Copy the code from the box");
+  });
+
+  $("pair-paste").addEventListener("click", async () => {
+    // Show the box first and never block on the clipboard: asking for it puts up a
+    // permission prompt on some browsers and silently refuses on others, and either
+    // way the button must not look dead. If the read does come back with a code,
+    // it finishes the job on its own.
+    const box = $("pair-input");
+    box.hidden = false; box.value = ""; box.focus();
+    $("pair-hint").textContent = "Paste the code into the box \u2014 press and hold, then choose Paste.";
+    let txt = "";
+    try { txt = await navigator.clipboard.readText(); } catch {}
+    if (parsePair(txt)) { box.value = txt; onPairText(() => txt); }
+  });
+
+  // A paste arrives as one event, but typing arrives character by character — and a
+  // half-typed code still parses, with everything after the "~" as a one-letter token.
+  // So wait for the text to settle, and never start a second pairing over a first.
+  let pairTimer = null, pairing = false;
+  const onPairText = (read) => {
+    clearTimeout(pairTimer);
+    pairTimer = setTimeout(() => {
+      if (pairing || syncCfg) return;
+      const p = parsePair(read());
+      if (!p) return;
+      pairing = true;
+      applyPair(p).finally(() => { pairing = false; });
+    }, 500);
+  };
+
+  $("pair-input").addEventListener("input", () => onPairText(() => $("pair-input").value));
+
+  // a code pasted into the token box by mistake should still just work
+  $("s-token").addEventListener("input", () => {
+    clearTimeout(pairTimer);
+    pairTimer = setTimeout(() => {
+      const p = parsePair($("s-token").value);
+      if (!p) return;
+      $("s-repo").value = p.repo; $("s-token").value = p.token;
+      if (p.ai) $("s-ai").value = p.ai;
+      toast("Setup code recognised");
+    }, 500);
+  });
+
   $("sync-now").addEventListener("click", async () => {
     if (!syncCfg) return;
     syncEtag = null;                 // ignore the "nothing changed" shortcut: this is a deliberate refresh
@@ -3663,7 +3793,16 @@
 
   fillFilters();
   render();
-  if (syncCfg) syncNow().then(() => retryPhotoUploads());
+
+  // opened from a setup link (#p=…): take the settings, then scrub them out of the
+  // address bar and history so the token isn't left lying in the URL
+  const linked = location.hash.startsWith("#p=") ? parsePair(location.hash) : null;
+  if (linked) {
+    history.replaceState(null, "", location.pathname + location.search);
+    applyPair(linked).then(() => retryPhotoUploads());
+  } else if (syncCfg) {
+    syncNow().then(() => retryPhotoUploads());
+  }
 
   if ("serviceWorker" in navigator && location.protocol === "https:") {
     navigator.serviceWorker.register("sw.js");
