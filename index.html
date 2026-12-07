@@ -984,7 +984,7 @@
   let editingOwnerId = null;
   let editingNewsId = null;
 
-  const state = { view: "dash", q: "", cat: "", kind: "", zone: "", month: "", status: "", broker: "", shown: 30, dashMonth: "", pq: "", pcat: "", pstat: "", pbhk: "", pfurn: "", oq: "", ocat: "", nq: "", nstat: "" };
+  const state = { view: "dash", q: "", cat: "", kind: "", zone: "", month: "", status: "", broker: "", shown: 30, dashMonth: "", pq: "", pcat: "", pstat: "", pbhk: "", pfurn: "", ploc: "", oq: "", ocat: "", nq: "", nstat: "" };
 
   // commercial = commercial/industrial ptypes, incl. free-text ones from imported sheets
   const isCommercial = (L) => /commercial|shop|showroom|office|warehouse|godown|industrial|retail/i.test(L.ptype || "");
@@ -1450,6 +1450,50 @@
     return Number(p.createdAt) || Number(p.updatedAt) || 0;
   }
 
+  /* ---- Location filter ----
+     Locations were typed free-hand over time, so one place appears several
+     ways: "Porvorim", "Socorro, Porvorim", "Porvorim (opposite Mall de Goa)".
+     A dropdown of the raw strings would split Porvorim six ways and be no use,
+     so each entry is a locality and matching is by substring - picking
+     Porvorim finds all of them. Entries are allowed to overlap: a flat at
+     "Miramar, Panaji" counts under both Miramar and Panjim, which is true of
+     the flat. Counts are over all properties, not the other filters, so the
+     numbers stay steady while you narrow things down. */
+  const LOC_TALUKAS = ["bardez", "tiswadi", "salcete", "ponda", "pernem", "bicholim",
+    "mormugao", "sattari", "canacona", "quepem", "sanguem", "dharbandora",
+    "goa", "north goa", "south goa"];
+  // Spellings of one place that should land on a single entry.
+  const LOC_ALIASES = { "Panjim": ["panjim", "panaji"] };
+
+  function locClean(s) {
+    return String(s || "").replace(/\([^)]*\)/g, " ").replace(/\s+/g, " ").trim();
+  }
+
+  // The locality a free-text location belongs to: the broadest part that people
+  // still search by, so a trailing taluka or state is dropped but
+  // "Sodiem, Siolim" still keys on Siolim.
+  function locKey(raw) {
+    const parts = locClean(raw).split(",").map((x) => x.trim()).filter(Boolean);
+    while (parts.length > 1 && LOC_TALUKAS.includes(parts[parts.length - 1].toLowerCase())) parts.pop();
+    if (!parts.length) return "";
+    const main = parts[parts.length - 1];
+    const alias = Object.keys(LOC_ALIASES).find((k) => LOC_ALIASES[k].includes(main.toLowerCase()));
+    return alias || main;
+  }
+
+  function locTerms(opt) { return LOC_ALIASES[opt] || [opt.toLowerCase()]; }
+
+  function locMatches(p, opt) {
+    const s = locClean(p.location).toLowerCase();
+    return locTerms(opt).some((t) => s.includes(t));
+  }
+
+  function locOptions() {
+    return [...new Set(props.map((p) => locKey(p.location)).filter(Boolean))]
+      .map((name) => ({ name, n: props.filter((p) => locMatches(p, name)).length }))
+      .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  }
+
   function propFiltered() {
     const q = state.pq.toLowerCase();
     // Insertion order, used only to break ties — a batch added in the same
@@ -1460,6 +1504,7 @@
       if (state.pstat && p.status !== state.pstat) return false;
       if (state.pbhk && (p.config || "").trim() !== state.pbhk) return false;
       if (state.pfurn && (p.furnishing || "") !== state.pfurn) return false;
+      if (state.ploc && !locMatches(p, state.ploc)) return false;
       if (q && !([p.name, p.unit, p.block, p.facing, p.location, p.zone, p.ownerName, p.ownerPhone, p.config, p.ptype, p.notes,
         (p.remarks || []).map((r) => r.text).join(" "), p.remark]
         .map((v) => v || "").join(" ").toLowerCase().includes(q))) return false;
@@ -1497,6 +1542,10 @@
           ${["Fully Furnished", "Semi Furnished", "Unfurnished"]
             .map((f) => `<option${state.pfurn === f ? " selected" : ""}>${f}</option>`).join("")}
         </select>
+        <select id="ploc" aria-label="Location">
+          <option value="">All locations</option>
+          ${locOptions().map((o) => `<option value="${esc(o.name)}"${state.ploc === o.name ? " selected" : ""}>${esc(o.name)} (${o.n})</option>`).join("")}
+        </select>
         <label class="btn" id="scan-prop-btn" title="Scan a MagicBricks / 99acres / Housing screenshot into a property">📷 Scan listing<input type="file" accept="image/*" hidden id="scan-prop"></label>
         <button class="btn btn-primary" id="add-prop">+ Add property</button>
       </div>
@@ -1516,6 +1565,7 @@
     $("pcat").addEventListener("change", (e) => { state.pcat = e.target.value; renderPropList(); });
     $("pbhk").addEventListener("change", (e) => { state.pbhk = e.target.value; renderPropList(); });
     $("pfurn").addEventListener("change", (e) => { state.pfurn = e.target.value; renderPropList(); });
+    $("ploc").addEventListener("change", (e) => { state.ploc = e.target.value; renderPropList(); });
     d.querySelectorAll("[data-pstat]").forEach((b) => b.addEventListener("click", () => {
       state.pstat = state.pstat === b.dataset.pstat ? "" : b.dataset.pstat;
       render();
