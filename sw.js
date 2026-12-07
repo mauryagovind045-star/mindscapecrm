@@ -1,4 +1,4 @@
-const CACHE = "mindscape-v4";
+const CACHE = "mindscape-v5";
 const CORE = ["./", "index.html", "manifest.webmanifest", "icon-180.png", "icon-192.png", "icon-512.png"];
 
 self.addEventListener("install", (e) => {
@@ -28,8 +28,10 @@ self.addEventListener("fetch", (e) => {
         })
         .catch(() => caches.match(e.request).then((m) => m || caches.match("index.html")))
     );
-  } else {
-    // Fonts and other static cross-origin assets: cache-first.
+  } else if (/(^|\.)(fonts\.googleapis\.com|fonts\.gstatic\.com)$/.test(new URL(e.request.url).hostname)) {
+    // Fonts only: cache-first. Everything else cross-origin — the GitHub API above
+    // all — is left entirely alone, because a cached or revalidated API response is
+    // how a sync ends up pushing against a file version it no longer knows.
     e.respondWith(
       caches.match(e.request).then((m) =>
         m || fetch(e.request).then((res) => {

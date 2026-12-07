@@ -3089,9 +3089,15 @@
     try {
       let remote = null, sha = null, unchanged = false;
       const getHeaders = { ...headers };
-      if (conditional && syncEtag && syncSha) getHeaders["If-None-Match"] = syncEtag;
-      const res = await fetch(url, { headers: getHeaders, cache: "no-store" });
-      if (res.status === 304) {
+      const askedConditional = !!(conditional && syncEtag && syncSha);
+      if (askedConditional) getHeaders["If-None-Match"] = syncEtag;
+      // The ?t= is what keeps this honest. Without it the browser revalidates out of
+      // its own HTTP cache and can answer with a 304 we never asked for; the old code
+      // read that as "nothing changed", took sha from syncSha (null, just cleared by a
+      // retry) and then PUT with no sha at all — which GitHub refuses with a 422, over
+      // and over, until the retries ran out and edits sat unsent on the device.
+      const res = await fetch(url + "?t=" + Date.now(), { headers: getHeaders, cache: "no-store" });
+      if (res.status === 304 && askedConditional) {
         unchanged = true;            // repo is byte-for-byte what we last merged
         sha = syncSha;
       } else if (res.status === 200) {
@@ -3101,7 +3107,7 @@
           try { remote = JSON.parse(b64decode(j.content)); } catch { remote = null; }
         } else {
           // files over 1MB come back without inline content — fetch raw
-          const raw = await fetch(url, { headers: { ...headers, "Accept": "application/vnd.github.raw+json" }, cache: "no-store" });
+          const raw = await fetch(url + "?t=" + Date.now(), { headers: { ...headers, "Accept": "application/vnd.github.raw+json" }, cache: "no-store" });
           if (raw.ok) { try { remote = JSON.parse(await raw.text()); } catch { remote = null; } }
         }
         if (!remote) throw new Error("Couldn't read the synced data — will retry.");
@@ -3131,6 +3137,9 @@
         needsPush = body !== remoteBody;
       }
 
+      if (needsPush && !sha && !unchanged && remote) {
+        throw new Error("Lost track of the file version — retrying.");
+      }
       if (needsPush) {
         const put = await fetch(url, {
           method: "PUT", headers,
