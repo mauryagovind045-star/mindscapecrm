@@ -1288,6 +1288,7 @@
       <button class="tile won"><div class="num">${won}</div><div class="lbl">Closed won</div></button>
       <button class="tile tocall" data-go="calls"><div class="num">${leads.filter((L) => L.callOn && !DONE.includes(L.status)).length}</div><div class="lbl">Marked to call</div></button>
       <button class="tile" data-go="props"><div class="num">${props.filter((p) => p.status === "Available").length}</div><div class="lbl">Properties available</div></button>
+      <button class="tile" data-go="added"><div class="num">${(addedIndex().byMonth[curMonthStr()] || []).length}</div><div class="lbl">Added this month</div></button>
     </div>`;
 
     const order = STATUSES.filter((s) => byStatus[s]);
@@ -1654,6 +1655,7 @@
           ${locOptions().map((o) => `<option value="${esc(o.name)}"${state.ploc === o.name ? " selected" : ""}>${esc(o.name)} (${o.n})</option>`).join("")}
         </select>
         <label class="btn" id="scan-prop-btn" title="Scan a MagicBricks / 99acres / Housing screenshot into a property">📷 Scan listing<input type="file" accept="image/*" hidden id="scan-prop"></label>
+        <button class="btn" id="go-added" title="See how many properties you added per day and per month">📊 Added per day</button>
         <button class="btn btn-primary" id="add-prop">+ Add property</button>
       </div>
       <div class="dashsec monthsec" style="margin-top:12px">
@@ -1667,6 +1669,7 @@
       </div>`;
     $("dash").appendChild(d);
     $("add-prop").addEventListener("click", () => openPropModal(null));
+    $("go-added").addEventListener("click", () => setView("added"));
     $("scan-prop").addEventListener("change", (e) => { if (e.target.files[0]) scanPropertyImage(e.target.files[0]); e.target.value = ""; });
     $("pq").addEventListener("input", (e) => { state.pq = e.target.value; renderPropList(); });
     $("pcat").addEventListener("change", (e) => { state.pcat = e.target.value; renderPropList(); });
