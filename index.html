@@ -635,6 +635,7 @@
       <button class="tab" data-v="sched" aria-selected="false">Follow Ups <span class="b" id="c-sched">0</span></button>
       <button class="tab" data-v="all" aria-selected="false">All Leads</button>
       <button class="tab" data-v="props" aria-selected="false">Properties <span class="b" id="c-props">0</span></button>
+      <button class="tab" data-v="added" aria-selected="false">Added <span class="b" id="c-added">0</span></button>
       <button class="tab" data-v="owners" aria-selected="false">Owners <span class="b" id="c-owners">0</span></button>
       <button class="tab" data-v="news" aria-selected="false">📰 Paper Leads <span class="b" id="c-news">0</span></button>
     </div>
@@ -984,7 +985,7 @@
   let editingOwnerId = null;
   let editingNewsId = null;
 
-  const state = { view: "dash", q: "", cat: "", kind: "", zone: "", month: "", status: "", broker: "", shown: 30, dashMonth: "", pq: "", pcat: "", pstat: "", pbhk: "", pfurn: "", ploc: "", oq: "", ocat: "", nq: "", nstat: "" };
+  const state = { view: "dash", q: "", cat: "", kind: "", zone: "", month: "", status: "", broker: "", shown: 30, dashMonth: "", addMonth: "", pq: "", pcat: "", pstat: "", pbhk: "", pfurn: "", ploc: "", oq: "", ocat: "", nq: "", nstat: "" };
 
   // commercial = commercial/industrial ptypes, incl. free-text ones from imported sheets
   const isCommercial = (L) => /commercial|shop|showroom|office|warehouse|godown|industrial|retail/i.test(L.ptype || "");
@@ -1146,6 +1147,7 @@
     $("c-tocall").textContent = tc;
     $("c-sched").textContent = sched + due;
     $("c-props").textContent = props.filter((p) => p.status === "Available").length;
+    $("c-added").textContent = (addedIndex().byDay[todayStr()] || []).length;
     $("c-owners").textContent = owners.length;
     const nPending = newsLeads.filter((n) => n.status === "New" || n.status === "Called" || n.status === "Interested").length;
     $("c-news").textContent = nPending;
@@ -1155,12 +1157,13 @@
 
   function render() {
     const c = counts();
-    $("filters").hidden = state.view === "dash" || state.view === "props" || state.view === "owners" || state.view === "news";
+    $("filters").hidden = state.view === "dash" || state.view === "props" || state.view === "owners" || state.view === "news" || state.view === "added";
     $("dash").innerHTML = ""; $("list").innerHTML = "";
     if (state.view === "dash") { renderDash(c); $("more").hidden = true; $("hint").textContent = ""; return; }
     if (state.view === "props") { renderProps(); $("more").hidden = true; $("hint").textContent = ""; return; }
     if (state.view === "owners") { renderOwners(); $("more").hidden = true; $("hint").textContent = ""; return; }
     if (state.view === "news") { renderNews(); $("more").hidden = true; $("hint").textContent = ""; return; }
+    if (state.view === "added") { renderAdded(); $("more").hidden = true; $("hint").textContent = ""; return; }
     const f = viewSorted(filtered());
     const slice = f.slice(0, state.shown);
     if (!slice.length) {
@@ -1517,6 +1520,110 @@
       // was added, not when it was last touched, so editing an old record or
       // adding a remark does not jump it to the top.
       .sort((a, b) => (propAddedTs(b) - propAddedTs(a)) || (order.get(b) - order.get(a)));
+  }
+
+  /* ---------- Added (properties logged per day / month) ---------- */
+
+  function propDayKey(ts) {
+    const d = new Date(ts);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  }
+
+  function addedIndex() {
+    const byDay = {}, byMonth = {};
+    let undated = 0;
+    for (const p of props) {
+      if (!p.createdAt) { undated++; continue; }
+      const dk = propDayKey(p.createdAt);
+      (byDay[dk] || (byDay[dk] = [])).push(p);
+      const mk = dk.slice(0, 7);
+      (byMonth[mk] || (byMonth[mk] = [])).push(p);
+    }
+    return { byDay, byMonth, undated };
+  }
+
+  function renderAdded() {
+    const { byDay, byMonth, undated } = addedIndex();
+    const months = Object.keys(byMonth).sort().reverse();
+    if (!state.addMonth) state.addMonth = months[0] || curMonthStr();
+    const am = state.addMonth;
+    const nDay = (ds) => (byDay[ds] || []).length;
+
+    let last7 = 0, last30 = 0;
+    for (let i = 0; i < 30; i++) { const n = nDay(addDays(-i)); if (i < 7) last7 += n; last30 += n; }
+
+    const mProps = byMonth[am] || [];
+    const mRent = mProps.filter((p) => p.listingFor === "R").length;
+    const mSale = mProps.filter((p) => p.listingFor === "S").length;
+    const mShort = new Date(am + "-01T12:00:00").toLocaleDateString("en-IN", { month: "short", year: "numeric" });
+
+    const days = Object.keys(byDay).filter((ds) => ds.slice(0, 7) === am).sort().reverse();
+    const mxD = Math.max(1, ...days.map(nDay));
+    const dayRows = days.map((ds) => {
+      const n = nDay(ds);
+      const label = ds === todayStr() ? "Today" : ds === addDays(-1) ? "Yesterday"
+        : new Date(ds + "T12:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+      return `<div class="barrow"><div class="k">${label}</div><div class="track"><div class="fill" style="width:${Math.round(n / mxD * 100)}%"></div></div><div class="v">${n}</div></div>`;
+    }).join("");
+
+    const mxM = Math.max(1, ...months.map((m) => byMonth[m].length));
+    const monthRows = months.map((m) => {
+      const n = byMonth[m].length;
+      const sel = m === am ? ' style="cursor:pointer;font-weight:700"' : ' style="cursor:pointer"';
+      return `<div class="barrow" data-amgo="${m}"${sel} title="Show ${monthLabel(m)} day by day"><div class="k">${monthLabel(m)}</div><div class="track"><div class="fill" style="width:${Math.round(n / mxM * 100)}%"></div></div><div class="v">${n}</div></div>`;
+    }).join("");
+
+    const best = days.length ? days.reduce((a, b) => (nDay(b) > nDay(a) ? b : a)) : "";
+    const avg = days.length ? (mProps.length / days.length).toFixed(1) : "0";
+
+    let html = `<div class="dashsec monthsec">
+      <div class="month-head"><h3>Properties added</h3><span class="mn-label">${props.length.toLocaleString("en-IN")} in total</span></div>
+      <div class="mstats">
+        <div class="mstat called"><div class="num">${nDay(todayStr())}</div><div class="lbl">Today</div></div>
+        <div class="mstat"><div class="num">${nDay(addDays(-1))}</div><div class="lbl">Yesterday</div></div>
+        <div class="mstat pending"><div class="num">${last7}</div><div class="lbl">Last 7 days</div></div>
+        <div class="mstat"><div class="num">${last30}</div><div class="lbl">Last 30 days</div></div>
+        <button class="mstat sale" data-amgo="${curMonthStr()}"><div class="num">${(byMonth[curMonthStr()] || []).length}</div><div class="lbl">This month</div></button>
+      </div>
+    </div>`;
+
+    html += `<div class="dashsec monthsec">
+      <div class="month-head">
+        <h3>Day by day</h3>
+        <div class="month-nav">
+          <button class="mn-btn" data-amn="-1" aria-label="Previous month">&lsaquo;</button>
+          <span class="mn-label">${monthLabel(am)}</span>
+          <button class="mn-btn" data-amn="1" aria-label="Next month"${am >= curMonthStr() ? " disabled" : ""}>&rsaquo;</button>
+        </div>
+      </div>
+      <div class="mstats">
+        <div class="mstat"><div class="num">${mProps.length}</div><div class="lbl">Added in ${esc(mShort)}</div></div>
+        <div class="mstat rent"><div class="num">${mRent}</div><div class="lbl">Rent</div></div>
+        <div class="mstat sale"><div class="num">${mSale}</div><div class="lbl">Sale</div></div>
+        <div class="mstat called"><div class="num">${days.length}</div><div class="lbl">Days active</div></div>
+        <div class="mstat pending"><div class="num">${avg}</div><div class="lbl">Avg per active day</div></div>
+      </div>
+      ${dayRows || `<div class="dash-note">No properties added in ${monthLabel(am)}.</div>`}
+      ${best ? `<div class="dash-note" style="margin-top:6px">Busiest day: ${fmtD(best)} with ${nDay(best)}.</div>` : ""}
+    </div>`;
+
+    html += `<div class="dashsec monthsec">
+      <div class="month-head"><h3>By month</h3><span class="mn-label">${months.length} month${months.length === 1 ? "" : "s"}</span></div>
+      ${monthRows || '<div class="dash-note">No properties yet.</div>'}
+      <div class="dash-note" style="margin-top:6px">Tap a month to see its days.${undated ? ` ${undated} propert${undated === 1 ? "y has" : "ies have"} no added-on date and ${undated === 1 ? "is" : "are"} not counted here.` : ""}</div>
+    </div>`;
+
+    const d = document.createElement("div");
+    d.innerHTML = html;
+    $("dash").appendChild(d);
+    d.querySelectorAll("[data-amn]").forEach((b) => b.addEventListener("click", () => {
+      state.addMonth = shiftMonth(state.addMonth, Number(b.dataset.amn));
+      render();
+    }));
+    d.querySelectorAll("[data-amgo]").forEach((b) => b.addEventListener("click", () => {
+      state.addMonth = b.dataset.amgo;
+      render();
+    }));
   }
 
   function renderProps() {
