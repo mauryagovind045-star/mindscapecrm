@@ -985,7 +985,7 @@
   let editingOwnerId = null;
   let editingNewsId = null;
 
-  const state = { view: "dash", q: "", cat: "", kind: "", zone: "", month: "", status: "", broker: "", shown: 30, dashMonth: "", addMonth: "", pq: "", pcat: "", pstat: "", pbhk: "", pfurn: "", ploc: "", oq: "", ocat: "", nq: "", nstat: "" };
+  const state = { view: "dash", q: "", cat: "", kind: "", zone: "", month: "", status: "", broker: "", shown: 30, dashMonth: "", addMonth: "", pq: "", pcat: "", pstat: "", pbhk: "", pfurn: "", ploc: "", pptype: "", oq: "", ocat: "", nq: "", nstat: "" };
 
   // commercial = commercial/industrial ptypes, incl. free-text ones from imported sheets
   const isCommercial = (L) => /commercial|shop|showroom|office|warehouse|godown|industrial|retail/i.test(L.ptype || "");
@@ -1498,6 +1498,39 @@
       .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
   }
 
+  /* ---- Property type filter ----
+     Types were typed free-hand too, so one kind appears more than one way:
+     "House" and "Independent House" are the same thing split 2 and 10, and
+     sheets imported earlier carry loose commercial wording. So each entry is
+     a kind and a property is matched on the kind its raw type folds into -
+     picking Independent House finds both spellings. Order matters below:
+     "penthouse" and "warehouse" both contain "house", so those rules come
+     first. A type matching no rule keeps its own name rather than vanishing
+     from the list. Counts are over all properties, like the location filter,
+     so the numbers hold still while you narrow down. */
+  const PTYPE_KINDS = [
+    ["Penthouse", /penthouse/i],
+    ["Villa", /villa|bungalow/i],
+    ["Apartment", /apartment|flat/i],
+    ["Builder Floor", /builder\s*floor/i],
+    ["Commercial", /commercial|shop|showroom|office|warehouse|godown|industrial|retail/i],
+    ["Independent House", /house/i],
+    ["Plot / Land", /plot|land/i],
+  ];
+
+  function ptypeKey(raw) {
+    const s = String(raw || "").trim();
+    if (!s) return "";
+    const hit = PTYPE_KINDS.find(([, re]) => re.test(s));
+    return hit ? hit[0] : s;
+  }
+
+  function ptypeOptions() {
+    return [...new Set(props.map((p) => ptypeKey(p.ptype)).filter(Boolean))]
+      .map((name) => ({ name, n: props.filter((p) => ptypeKey(p.ptype) === name).length }))
+      .sort((a, b) => b.n - a.n || a.name.localeCompare(b.name));
+  }
+
   function propFiltered() {
     const q = state.pq.toLowerCase();
     // Insertion order, used only to break ties — a batch added in the same
@@ -1509,6 +1542,7 @@
       if (state.pbhk && (p.config || "").trim() !== state.pbhk) return false;
       if (state.pfurn && (p.furnishing || "") !== state.pfurn) return false;
       if (state.ploc && !locMatches(p, state.ploc)) return false;
+      if (state.pptype && ptypeKey(p.ptype) !== state.pptype) return false;
       if (q && !([p.name, p.unit, p.block, p.facing, p.location, p.zone, p.ownerName, p.ownerPhone, p.config, p.ptype, p.notes,
         (p.remarks || []).map((r) => r.text).join(" "), p.remark]
         .map((v) => v || "").join(" ").toLowerCase().includes(q))) return false;
@@ -1640,6 +1674,10 @@
           <option value="R"${state.pcat === "R" ? " selected" : ""}>Rent</option>
           <option value="S"${state.pcat === "S" ? " selected" : ""}>Sale</option>
         </select>
+        <select id="pptype" aria-label="Property type">
+          <option value="">All types</option>
+          ${ptypeOptions().map((o) => `<option value="${esc(o.name)}"${state.pptype === o.name ? " selected" : ""}>${esc(o.name)} (${o.n})</option>`).join("")}
+        </select>
         <select id="pbhk" aria-label="BHK">
           <option value="">All BHK</option>
           ${[...new Set(props.map((p) => (p.config || "").trim()).filter(Boolean))].sort()
@@ -1676,6 +1714,7 @@
     $("pbhk").addEventListener("change", (e) => { state.pbhk = e.target.value; renderPropList(); });
     $("pfurn").addEventListener("change", (e) => { state.pfurn = e.target.value; renderPropList(); });
     $("ploc").addEventListener("change", (e) => { state.ploc = e.target.value; renderPropList(); });
+    $("pptype").addEventListener("change", (e) => { state.pptype = e.target.value; renderPropList(); });
     d.querySelectorAll("[data-pstat]").forEach((b) => b.addEventListener("click", () => {
       state.pstat = state.pstat === b.dataset.pstat ? "" : b.dataset.pstat;
       render();
